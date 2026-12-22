@@ -2,23 +2,24 @@
 
 Prototipo de visor de radiografías y TAC en formato DICOM que funciona en el navegador, en móvil y en ordenador. Los archivos se leen en el propio dispositivo: no se suben a ningún servidor.
 
-> **No apto para diagnóstico.** Es un prototipo, no un producto sanitario.
+> **No apto para diagnóstico ni para planificar cirugías.** Es un prototipo, no un producto sanitario.
 
 ## Uso
 
-No hay que compilar ni instalar nada. Abre `index.html` en el navegador o sirve la carpeta:
+No hay que compilar ni instalar nada. Sirve la carpeta y abre `http://localhost:8000`:
 
 ```bash
 python3 -m http.server 8000
 ```
 
-Al arrancar genera un tórax sintético (una TAC de 100 cortes y su radiografía) para probarlo sin datos reales. Con **Abrir** se cargan archivos sueltos o un ZIP. En ordenador también se puede abrir una carpeta o arrastrar los archivos.
+Al arrancar abre una TAC de cadera en 3D y añade un tórax sintético (una TAC de 100 cortes y su radiografía) para probarlo sin estudios propios. La cadera solo se carga si la carpeta se sirve por HTTP; si se abre `index.html` directamente, aparece solo el tórax. Con **Abrir** se cargan archivos sueltos o un ZIP. En ordenador también se puede abrir una carpeta o arrastrar los archivos.
 
 ## Funciones
 
 - Paso de cortes, reproducción, zoom, giro, espejo e inversión.
 - Ventana manual y predefinida (pulmón, hueso, cerebro, hígado…).
-- Tres planos: axial, coronal y sagital con cruz sincronizada.
+- Vista 3D (WebGL2) junto a los planos axial, coronal y sagital, con cruz sincronizada. Funciona con cualquier TAC de al menos 8 cortes.
+- Piezas arrastrables: tornillo canulado, tornillo cortical, aguja guía y tornillo-placa de 135°. Se ven en 3D y en los tres planos.
 - Medidas: distancia, ángulo entre dos líneas, región (media, desviación, mínimo, máximo y área) y valor del punto.
 - Etiquetas DICOM con buscador, y opción de ocultar los datos del paciente en pantalla.
 
@@ -33,6 +34,15 @@ Al arrancar genera un tórax sintético (una TAC de 100 cortes y su radiografía
 | Reproducir o pausar | Espacio |
 | Invertir | `i` |
 | Borrar la última medida | Supr |
+
+### Piezas en 3D
+
+- Arrastra una pieza desde la barra inferior hasta el hueso, o tócala para colocarla sin arrastrar.
+- Arrastra el cuerpo para moverla, o los círculos de la punta y la cabeza para inclinarla. También se puede hacer en los planos.
+- En los planos, el color sólido es la parte de la pieza que corta ese plano y el tenue es su proyección.
+- En la cadera de ejemplo se indica en qué hueso está la punta, a qué distancia del borde y si atraviesa la articulación. En otros estudios se muestra solo el valor en UH, porque no hay huesos segmentados.
+
+Las medidas de las piezas son genéricas y no corresponden a ningún fabricante.
 
 ## Formatos
 
@@ -54,11 +64,20 @@ Los cuatro últimos se descargan de jsDelivr solo cuando un archivo los necesita
 | `index.html` | Interfaz y estilos |
 | `dicom.js` | Lectura de cabeceras, series, ZIP y decodificación de píxeles |
 | `app.js` | Visualización, gestos, medidas y tres planos |
+| `tresd.js` | Representación 3D del volumen |
+| `piezas.js` | Geometría de tornillos, aguja y placa |
+| `cadera.js`, `cadera.png` | TAC de cadera de ejemplo |
 | `maniqui.js` | Generador del tórax sintético |
 
 ## Límites conocidos
 
-- Las medidas no se guardan al cerrar la página.
+- Las medidas y las piezas no se guardan al cerrar la página.
 - En radiografías sin calibrar, las distancias son sobre el detector y no corrigen la magnificación.
 - Los tres planos no corrigen la inclinación del gantry ni los cortes con separación irregular. El visor avisa cuando ocurre.
 - Algunas imágenes JPEG en color sin marcador de espacio de color pueden verse con los colores alterados.
+
+## Datos de ejemplo
+
+`cadera.png` procede del sujeto s1397 del [conjunto de datos TotalSegmentator v2.0.1](https://zenodo.org/records/10047292), con licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.es). Se ha recortado a la pelvis, se ha eliminado la mesa y se han cuantizado los valores a pasos de 3 UH.
+
+> Wasserthal J. et al. *TotalSegmentator: Robust Segmentation of 104 Anatomic Structures in CT Images.* Radiology: Artificial Intelligence, 2023. [doi:10.1148/ryai.230024](https://doi.org/10.1148/ryai.230024)

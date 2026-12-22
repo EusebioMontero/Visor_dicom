@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8">
 <title>Visor DICOM</title>
-<meta name="claude:search" content="Visor DICOM en español para abrir radiografías y TAC (también RM y otras imágenes DICOM) en el navegador. Lee archivos sueltos, carpetas o ZIP sin subirlos, con ventana, cortes, zoom, medidas, ROI, reconstrucción multiplanar y etiquetas. Pantalla oscura con la imagen a toda la vista y un tórax sintético de ejemplo. DICOM viewer, PACS viewer, CT and X-ray viewer.">
+<meta name="claude:search" content="Visor DICOM en español para abrir radiografías y TAC (también RM y otras imágenes DICOM) en el navegador. Lee archivos sueltos, carpetas o ZIP sin subirlos, con ventana, cortes, zoom, medidas, ROI, tres planos, etiquetas y vista 3D del hueso. En el 3D se arrastran tornillos, agujas y una placa para ver dónde quedan. Se abre con una TAC de cadera de ejemplo sobre fondo oscuro. DICOM viewer, PACS viewer, CT and X-ray viewer.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
@@ -44,9 +44,13 @@ h1{font-size:18px;font-weight:600;margin:0;flex:1;white-space:nowrap}
 #vis{grid-area:vis;position:relative;background:#000;overflow:hidden}
 #vis canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none}
 #uno{position:absolute;inset:0}
-#tres{position:absolute;inset:0;display:grid;gap:3px;background:var(--placa);grid-template:"a a" 1.25fr "b c" 1fr/1fr 1fr}
-#tres>div{position:relative;background:#000;overflow:hidden}#tres>div:first-child{grid-area:a}
-@media(min-width:760px){#tres{grid-template:"a b" 1fr "a c" 1fr/1.3fr 1fr}}
+#tres{position:absolute;inset:0;display:grid;gap:3px;background:var(--placa);grid-template-columns:repeat(3,1fr);grid-template-rows:minmax(0,1fr) 28%}
+#tres>div{position:relative;background:#000;overflow:hidden}#tres>.m{grid-column:1/-1;grid-row:1}
+#tres canvas{position:absolute;inset:0}#tres .gl{pointer-events:none}
+#tres>div:not(.m) :is(.or,.ii,.sd){display:none}#tres>.m .txt.ii{max-width:70%}#tres>.m .txt.sd{max-width:42%}
+.amp{position:absolute;right:0;bottom:0;padding:0 12px;color:var(--luz)}.amp svg{width:20px;height:20px}
+@media(min-width:760px){#tres{grid-template-columns:minmax(0,1fr) 32%;grid-template-rows:repeat(3,minmax(0,1fr))}#tres>.m{grid-column:1;grid-row:1/-1}}
+#fant{position:fixed;left:0;top:0;z-index:5;pointer-events:none;width:48px;height:48px;display:grid;place-content:center;border-radius:50%;background:var(--marca);color:#2a0f07}
 .txt{position:absolute;pointer-events:none;font-size:13px;line-height:1.35;color:var(--luz);text-shadow:0 0 3px #000,0 1px 2px #000;white-space:pre-line;font-variant-numeric:tabular-nums;max-width:48%;overflow-wrap:anywhere}
 .si{left:10px;top:8px}.sd{right:10px;top:8px;text-align:right}.ii{left:10px;bottom:8px}.id{right:10px;bottom:8px;text-align:right}
 .or{position:absolute;pointer-events:none;font-weight:600;color:#fff;text-shadow:0 0 4px #000,0 0 2px #000}
@@ -62,9 +66,10 @@ h1{font-size:18px;font-weight:600;margin:0;flex:1;white-space:nowrap}
 <div class="or n" id="oN"></div><div class="or s" id="oS"></div><div class="or o" id="oO"></div><div class="or e" id="oE"></div></div>
 <div id="tres" hidden></div>
 <div id="aviso" role="status" hidden></div>
-<div id="carga"><span id="cTxt">Generando un tórax de ejemplo</span><i><b id="cBar"></b></i></div>
+<div id="carga"><span id="cTxt">Cargando la cadera de ejemplo</span><i><b id="cBar"></b></i></div>
 <div id="soltar" hidden>Suelta aquí los archivos</div>
 </main>
+<div id="fant" hidden></div>
 <style>
 #ctl{grid-area:ctl;padding:4px 0 max(6px,env(safe-area-inset-bottom))}
 #desl{display:flex;align-items:center;gap:4px;padding:0 14px 0 4px}
@@ -76,6 +81,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
 input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radius:50%;background:var(--luz)}
 #pres{padding:0 12px 4px;gap:6px}#pres button{font-size:14px;color:var(--sub);padding:0 10px}#pres button[aria-pressed=true]{color:var(--ink);background:var(--placa2)}
 #herr{padding:0 8px;gap:2px}
+.en3d #desl{display:none}#edi{padding:4px 0}#edi .fila{padding:0 12px;gap:6px}#edi button{font-size:14px;background:var(--placa2);padding:0 12px}
+#eInf{display:flex;flex-wrap:wrap;gap:0 12px;padding:2px 16px 6px;font-size:15px}#eInf b{font-weight:600}#eEst{color:var(--luz)}#eEst.mal{color:var(--marca);font-weight:600}
+#band{gap:2px}#band button{touch-action:pan-x;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;color:var(--ink)}#band svg{pointer-events:none}
+#pres .ver{color:var(--ink);text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--sub)}#pres label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--sub);padding:0 10px}#rIso{width:130px;flex:none}
+#fant svg{width:28px;height:28px}
 #herr button,#acc button{display:grid;justify-items:center;align-content:center;gap:2px;font-size:13px;min-width:62px;min-height:54px;padding:4px 6px;color:var(--sub)}
 #herr button[aria-pressed=true]{background:var(--luz);color:#10222b}#herr button.on{color:var(--luz);background:var(--placa2)}
 #herr hr{width:1px;height:32px;border:0;background:var(--placa2);margin:0 4px}
@@ -83,6 +93,8 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 </style>
 <footer id="ctl">
 <div id="desl"><button id="bCine" aria-label="Reproducir"><svg viewBox="0 0 24 24"><path id="pCine" d="M8 5l11 7-11 7z"/></svg></button><input id="rCorte" type="range" min="0" max="0" value="0" aria-label="Corte"><output id="oCorte"></output></div>
+<div id="edi" hidden><div id="eInf"><b id="eTxt"></b><span id="eEst" role="status"></span></div>
+<div class="fila"><button id="e-corta">Más corto</button><button id="e-larga">Más largo</button><button id="e-mete">Meter 1 mm</button><button id="e-saca">Sacar 1 mm</button><button id="e-gira">Girar 5°</button><button id="e-quita">Quitar</button></div></div>
 <div id="pres" class="fila" role="group" aria-label="Ventanas"></div>
 <div id="herr" class="fila" role="group" aria-label="Herramientas"></div>
 </footer>
@@ -99,7 +111,7 @@ dialog p{margin:0;padding:0 16px 10px;font-size:14px;color:var(--sub)}
 #lEtq div{padding:8px 0;border-top:1px solid var(--placa2)}#lEtq dt{font-size:13px;color:var(--sub)}#lEtq dd{margin:0;overflow-wrap:anywhere}
 </style>
 <dialog id="dEtq"><div class="top"><h2>Etiquetas de la imagen</h2><button id="bCerrar">Cerrar</button></div>
-<p>Los archivos se leen en este dispositivo y no se suben. Prototipo no apto para diagnóstico.</p>
+<p>Los archivos se leen en este dispositivo y no se suben. Prototipo no apto para diagnóstico ni para planificar cirugías.</p>
 <input id="fEtq" type="search" placeholder="Buscar nombre, código o valor" aria-label="Buscar etiqueta"><dl id="lEtq"></dl></dialog>
-<script src="dicom.js"></script><script src="maniqui.js"></script><script src="app.js"></script>
+<script src="dicom.js"></script><script src="maniqui.js"></script><script src="cadera.js"></script><script src="piezas.js"></script><script src="tresd.js"></script><script src="app.js"></script>
 </body></html>
