@@ -7,14 +7,19 @@ const PIEZAS = (() => {
     agu: { n: 'Aguja guía 2,8', corto: 'Aguja', min: 50, max: 180, paso: 5, L: 95, color: [.82, .86, .9], ico: 'M3 12h16l3 0M17 10.500l4 1.500-4 1.500' },
     dhs: { n: 'Tornillo-placa 135°', corto: 'Placa 135°', min: 60, max: 130, paso: 5, L: 95, color: [.72, .76, .84], ico: 'M9 7L5 20M9 7l3 1L8 21l-3-1M10 9l10-6M7 14l5 1.500M6 18l5 1.500' }
   ,
+    rec: { n: 'Placa recta', corto: 'Placa recta', min: 3, max: 8, paso: 1, L: 5, talla: true, color: [.72, .76, .84], ico: 'M9 3h6v18H9zM12 6.500v.1M12 10v.1M12 14v.1M12 17.500v.1' },
+    cla: { n: 'Clavo', corto: 'Clavo', min: 60, max: 100, paso: 5, L: 80, color: [.45, .8, .58], ico: 'M9 3h4l-.500 18h-2.500zM7 13l12-8M8 18h6' },
+    hem: { n: 'Cabeza parcial', corto: 'C. parcial', min: 38, max: 60, paso: 1, L: 44, talla: true, color: [.86, .7, .78], ico: 'M12 4a8 8 0 100 16 8 8 0 000-16zM9 17l3-5 3 5' },
     vas: { n: 'Vástago', corto: 'Vástago', min: 1, max: 12, paso: 1, L: 6, talla: true, color: [.74, .77, .82], ico: 'M8 4a3 3 0 106 0 3 3 0 00-6 0M12 7l2 3M10 10l6-1c1 4 0 8-1.500 12h-1.500C12 17 11 13 10 10z' },
     cot: { n: 'Cotilo', corto: 'Cotilo', min: 42, max: 66, paso: 2, L: 50, talla: true, color: [.45, .68, .9], ico: 'M4 15a8 8 0 0116 0zM8 15a4 4 0 018 0' }
   };
-  const nombre = p => p.t === 'vas' ? `Vástago talla ${p.L}` : p.t === 'cot' ? `Cotilo ${p.L} mm` : `${TIPOS[p.t].n} × ${p.L} mm`;
-  const lon = p => p.t === 'vas' ? 70 + 5 * p.L : p.t === 'cot' ? p.L / 2 : p.L; // del origen a la punta
+  const BLOQUES = { fx: ['can', 'cor', 'agu', 'dhs', 'rec', 'cla'], pr: ['vas', 'cot', 'hem'] }, CLA = 150, X0 = 50; // clavo: longitud y altura del tornillo cefálico
+  const nombre = p => p.t === 'rec' ? `Placa recta de ${p.L} orificios` : p.t === 'cla' ? `Clavo ${CLA} mm, tornillo ${p.L + 22} mm` : p.t === 'hem' ? `Cabeza parcial ${p.L} mm` : p.t === 'vas' ? `Vástago talla ${p.L}` : p.t === 'cot' ? `Cotilo ${p.L} mm` : `${TIPOS[p.t].n} × ${p.L} mm`;
+  const lon = p => p.t === 'vas' ? 70 + 5 * p.L : p.t === 'cot' || p.t === 'hem' ? p.L / 2 : p.t === 'cla' ? CLA : p.t === 'rec' ? 36 : p.L; // del origen a la punta
   // Vástago: x baja por el eje del fémur, y va hacia dentro (medial). Ángulo cervicodiafisario de 130° y cabeza de 32 mm.
   const CUE = [-.6428, .766, 0], RC = 16, offset = t => 34 + 2 * t, centroCabeza = p => { const o = offset(p.L); return aMundo(p, [-o * .8391, o, 0]); };
-  const reseccion = p => { const B = base(p), w = i => [0, 1, 2].map(j => B[0][j] * CUE[0] + B[1][j] * CUE[1])[i]; return { p: aMundo(p, CUE.map(x => x * 17 * (.8 + .04 * p.L))), n: [w(0), w(1), w(2)], o: [...p.p], m: [...p.g] }; };
+  const cefalico = p => aMundo(p, [X0 + CUE[0] * p.L, CUE[1] * p.L, 0]); // punta del tornillo cefálico del clavo
+  const cuello = p => 17 * (.8 + .04 * p.L), reseccion = (p, alto = 0) => { const B = base(p), w = i => [0, 1, 2].map(j => B[0][j] * CUE[0] + B[1][j] * CUE[1])[i]; return { p: aMundo(p, CUE.map(x => x * (cuello(p) + alto))), n: [w(0), w(1), w(2)], o: [...p.p], m: [...p.g] }; };
   const v = { sum: (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cruz: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], uni: a => { const l = Math.hypot(...a) || 1; return a.map(x => x / l); } };
   const X = [1, 0, 0], q = Math.SQRT1_2, DIS = [-q, -q, 0], MED = [q, -q, 0]; // placa: dirección distal y dirección medial
   const cortical = (o, d, L) => ({ o, d, perf: [[-3.4, 0], [-3.4, 3], [-2.4, 4], [-.8, 4], [0, 2.2], [L - 2, 2.2], [L, .3]], rosca: [.5, L - 1.5, 1.6, 1.75] });
@@ -26,6 +31,9 @@ const PIEZAS = (() => {
       return [{ loft: [[-17, 1, 4, 3.500], [-14, 1, 6, 5], [0, 6 * k, 15 * k, 7 * k], [18, 3 * k, 11 * k, 6.8 * k], [45, .5, h + .8, h], [l * .75, 0, h, h - .4], [l - 7, 0, 5, 4.8], [l, 0, 1.5, 1.5]] },
         { o: [0, 0, 0], d: CUE, perf: [[8, 0], [8, 7.5], [20, 6.5], [c - 10, 6]], r: 1.4 }, { o: [0, 0, 0], d: CUE, perf: esf, esfera: true }];
     }
+    if (t === 'rec') return [{ caja: true, c: [-2, 0, 0], ax: [[0, 1, 0], X, [0, 0, 1]], h: [8 * L, 2, 6] }, ...Array.from({ length: L }, (_, i) => cortical([-1.5, (i - (L - 1) / 2) * 16, 0], X, 36))];
+    if (t === 'cla') return [{ o: [0, 0, 0], d: X, perf: [[0, 0], [0, 7.5], [58, 7.5], [76, 5], [CLA - 4, 5], [CLA, 2.5], [CLA, 0]], r: 5 }, { o: [X0, 0, 0], d: CUE, perf: [[-22, 0], [-22, 5], [L - 26, 5], [L - 2, 5.2], [L, 2.5], [L, 0]], rosca: [L - 25, L - 2, 3.6, 3] }, cortical([CLA - 22, -19, 0], [0, 1, 0], 38)];
+    if (t === 'hem') { const r = L / 2; return [{ o: [0, 0, 0], d: X, perf: [[-r * .55, 0], ...Array.from({ length: 16 }, (_, i) => { const a = Math.PI * (1 - (.315 + .685 * i / 15)); return [r * Math.cos(a), r * Math.sin(a)]; })], esfera: true, c0: true, R: r }]; }
     if (t === 'cot') return [{ casq: [L / 2, 17] }];
     if (t === 'agu') return [{ o: [0, 0, 0], d: X, perf: [[-45, 0], [-45, 1.4], [L - 5, 1.4], [L, .1]] }];
     return [{ o: [0, 0, 0], d: X, perf: [[-1, 0], [-1, 6.3], [36, 6.3], [36.1, 4], [L - 24, 4], [L - 23.9, 6.25], [L - 2, 6.25], [L, 3.5], [L, 0]], rosca: [L - 23.5, L - 1.5, 4, 3] },
@@ -48,12 +56,12 @@ const PIEZAS = (() => {
       if (s.loft) { const c = seccionLoft(s.loft, l[0]); if (c && Math.abs((l[1] - c[0]) / c[1]) ** 3 + Math.abs(l[2] / c[2]) ** 3 <= 1) return true; continue; }
       if (s.caja) { const w = v.sum(l, s.c, -1); if (s.ax.every((a, i) => Math.abs(v.dot(a, w)) <= s.h[i])) return true; continue; }
       const a = l[0] - s.o[0], b = l[1] - s.o[1], c = l[2] - s.o[2], x = a * s.d[0] + b * s.d[1] + c * s.d[2], r2 = a * a + b * b + c * c - x * x;
-      if (r2 < 260 && r2 <= radio(s, x) ** 2) return true;
+      if (r2 < 910 && r2 <= radio(s, x) ** 2) return true;
     }
     return false;
   }
   // Extremos para calcular contornos y límites: segmentos [a, b, radio]
-  const segmentos = p => { const B = base(p); return de(p).map(s => s.casq ? [p.p, punta(p), s.casq[0], true] : s.loft ? [aMundo(p, [-15, 1, 0], B), punta(p), 7.5] : s.esfera ? [centroCabeza(p), centroCabeza(p), RC] : s.caja ? [aMundo(p, v.sum(s.c, s.ax[0], -s.h[0]), B), aMundo(p, v.sum(s.c, s.ax[0], s.h[0]), B), 9.5] : [aMundo(p, v.sum(s.o, s.d, s.perf[0][0]), B), aMundo(p, v.sum(s.o, s.d, s.perf.at(-1)[0]), B), s.rosca ? s.rosca[2] : s.r === 1.4 ? 6.5 : 1.4]); };
+  const segmentos = p => { const B = base(p); return de(p).map(s => s.casq ? [p.p, punta(p), s.casq[0], true] : s.loft ? [aMundo(p, [-15, 1, 0], B), punta(p), 7.5] : s.c0 ? [p.p, p.p, s.R] : s.esfera ? [centroCabeza(p), centroCabeza(p), RC] : s.caja ? [aMundo(p, v.sum(s.c, s.ax[0], -s.h[0]), B), aMundo(p, v.sum(s.c, s.ax[0], s.h[0]), B), 9.5] : [aMundo(p, v.sum(s.o, s.d, s.perf[0][0]), B), aMundo(p, v.sum(s.o, s.d, s.perf.at(-1)[0]), B), s.rosca ? s.rosca[2] : s.r === 5 ? 6 : s.r === 1.4 ? 6.5 : 1.4]); };
 
   const mallas = new Map();
   function malla(p) {
@@ -85,5 +93,5 @@ const PIEZAS = (() => {
     }
     const m = new Float32Array(o); mallas.set(k, m); return m;
   }
-  return { TIPOS, nombre, lon, offset, centroCabeza, reseccion, superficie, v, de, base, aMundo, girarA, punta, dentro, segmentos, malla };
+  return { TIPOS, BLOQUES, CUE, cefalico, cuello, nombre, lon, offset, centroCabeza, reseccion, superficie, v, de, base, aMundo, girarA, punta, dentro, segmentos, malla };
 })();

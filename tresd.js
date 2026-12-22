@@ -8,8 +8,11 @@ const VISTA3D = cv => {
 void main(){vec3 w=o+X*a.x+Y*a.y+Z*a.z-cen;vn=X*n.x+Y*n.y+Z*n.z;gl_Position=vec4((vec2(dot(w,R),dot(w,U))+pan)/med,dot(w,F)/${DIST}.,1);}`,
       `in vec3 vn;uniform vec3 R,U,F,col;out vec4 c;void main(){vec3 n=normalize(vn);if(dot(n,F)>0.)n=-n;vec3 l=normalize(-F+U*.6-R*.5);float d=max(0.,dot(n,l)),s=pow(max(0.,dot(reflect(-l,n),-F)),24.);c=vec4(col*(.28+.75*d)+s*.5,1);}`);
     P = prog(`void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}`, `
-uniform sampler3D V,W;uniform sampler2D C,D;uniform vec3 tam,R,U,F,cen,paso;uniform vec2 res,pan;uniform float esc,iso,opaco,corte;uniform vec4 vis;uniform int nc;uniform vec3 cp[2],cn[2],co[2],cm[2];out vec4 sal;
-float val(vec3 p){vec3 q=p/tam;float h=texture(V,q).r;if(nc>0&&texture(W,q).r>.5)for(int i=0;i<nc;i++){vec3 w=p-cp[i];if(dot(w,cn[i])>0.&&dot(p-co[i],cm[i])>4.&&dot(w,w)<4900.)return -2000.;}if(corte>.5)h-=2500.*(1.-smoothstep(.3,.7,dot(texture(W,q),vis)));return h;}
+uniform sampler3D V,W;uniform sampler2D C,D;uniform vec3 tam,R,U,F,cen,paso;uniform vec2 res,pan;uniform float esc,iso,opaco,corte;uniform vec4 vis;uniform int nc;uniform float fr;uniform vec3 fO,fN,fT;uniform mat3 fR;uniform vec3 cp[2],cn[2],co[2],cm[2];out vec4 sal;
+float linea(vec3 p){return dot(p-fO,fN)+1.5*sin(p.x*.45+p.y*.2)+1.3*sin(p.z*.5+p.y*.4);}
+vec3 inv(vec3 p){return (p-fO-fT)*fR+fO;}
+bool frag(vec3 p,float m){return p.x<tam.x*.5&&linea(p)>m&&texture(W,p/tam).r>.5;}
+float val(vec3 p){vec3 q=p/tam;float h=texture(V,q).r;if(fr>.5){if(frag(p,-.6))h=-1000.;vec3 z=inv(p);if(all(greaterThan(z,vec3(0)))&&all(lessThan(z,tam))&&vis.x>.5&&frag(z,.6))return max(h,texture(V,z/tam).r);}if(nc>0&&texture(W,q).r>.5)for(int i=0;i<nc;i++){vec3 w=p-cp[i];if(dot(w,cn[i])>0.&&dot(p-co[i],cm[i])>4.&&dot(w,w)<4900.)return -2000.;}if(corte>.5)h-=2500.*(1.-smoothstep(.3,.7,dot(texture(W,q),vis)));return h;}
 void main(){vec2 q=(gl_FragCoord.xy-res*.5)*esc-pan;vec3 o=cen+R*q.x+U*q.y-F*${DIST}.,f=F+vec3(1e-6);
 vec3 a=-o/f,b=(tam-o)/f,mn=min(a,b),mx=max(a,b);float t0=max(max(mn.x,mn.y),mn.z),t1=min(min(mx.x,mx.y),mx.z);
 vec2 uv=gl_FragCoord.xy/res;float d=texture(D,uv).r;vec3 pc=texture(C,uv).rgb;bool hay=d<1.;float tp=d*${2 * DIST}.;
@@ -19,8 +22,8 @@ for(int i=0;i<1100;i++){if(t>fin||al>.97)break;float x=val(o+F*t);
 if(x>iso&&ant<=iso){float lo=t-h,hi=t;for(int k=0;k<5;k++){float m=(lo+hi)*.5;if(val(o+F*m)>iso)hi=m;else lo=m;}
 vec3 p=o+F*hi,e=paso*1.1;vec3 g=vec3(val(p+vec3(e.x,0,0))-val(p-vec3(e.x,0,0)),val(p+vec3(0,e.y,0))-val(p-vec3(0,e.y,0)),val(p+vec3(0,0,e.z))-val(p-vec3(0,0,e.z)))/e;
 vec3 n=-g/max(length(g),1e-3);float nv=abs(dot(n,F));if(dot(n,F)>0.)n=-n;vec3 l=normalize(-F+U*.6-R*.5);
-float df=max(0.,dot(n,l)),sp=pow(max(0.,dot(reflect(-l,n),-F)),18.);float w=texture(W,p/tam).r;
-vec3 bc=mix(vec3(.93,.88,.78),vec3(.98,.80,.62),w);vec3 s=bc*(.2+.85*df)+sp*.14;s*=mix(1.,.62,clamp((hi-t0)/(t1-t0),0.,1.));
+float df=max(0.,dot(n,l)),sp=pow(max(0.,dot(reflect(-l,n),-F)),18.);float w=texture(W,p/tam).r;bool mov=fr>.5&&frag(inv(p),.3);
+vec3 bc=mix(vec3(.93,.88,.78),vec3(.98,.80,.62),w);if(mov)bc=vec3(.66,.84,.9);vec3 s=bc*(.2+.85*df)+sp*.14;s*=mix(1.,.62,clamp((hi-t0)/(t1-t0),0.,1.));
 float k=opaco>.5?1.:mix(.1,.8,pow(1.-nv,1.8));col+=(1.-al)*k*s;al+=(1.-al)*k;}
 ant=x;t+=h;}}
 vec3 bajo=hay?pc:fondo;vec3 r=col+(1.-al)*bajo;if(hay&&al>.5)r=mix(r,pc,.22);sal=vec4(pow(r,vec3(.9)),1);}`);
@@ -50,7 +53,7 @@ vec3 bajo=hay?pc:fondo;vec3 r=col+(1.-al)*bajo;if(hay&&al>.5)r=mix(r,pc,.22);sal
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.DEPTH_TEST); gl.useProgram(P.p); gl.bindVertexArray(vacio);
     [[gl.TEXTURE_3D, tV, 'V'], [gl.TEXTURE_3D, tW, 'W'], [gl.TEXTURE_2D, tC, 'C'], [gl.TEXTURE_2D, tD, 'D']].forEach(([t, x, k], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(t, x); gl.uniform1i(P.u[k], i); }); gl.activeTexture(gl.TEXTURE0);
     for (const k of ['R', 'U', 'F', 'cen']) c3(P, k, cam[k]); c3(P, 'tam', vol.n.map((n, i) => n * vol.e[i])); c3(P, 'paso', vol.e); gl.uniform2f(P.u.res, W, H); gl.uniform2fv(P.u.pan, cam.pan);
-    gl.uniform1f(P.u.esc, cam.esc); gl.uniform1f(P.u.iso, o.iso); gl.uniform1f(P.u.opaco, o.opaco ? 1 : 0); gl.uniform1f(P.u.corte, o.vis.every(x => x) ? 0 : 1); const C = (o.cortes || []).slice(0, 2); gl.uniform1i(P.u.nc, C.length); if (C.length) for (const [k, x] of [['cp', 'p'], ['cn', 'n'], ['co', 'o'], ['cm', 'm']]) gl.uniform3fv(P.u[k], C.flatMap(c => c[x])); gl.uniform4f(P.u.vis, ...o.vis.map(x => x ? 1 : 0), 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.uniform1f(P.u.esc, cam.esc); gl.uniform1f(P.u.iso, o.iso); gl.uniform1f(P.u.opaco, o.opaco ? 1 : 0); gl.uniform1f(P.u.corte, o.vis.every(x => x) ? 0 : 1); gl.uniform1f(P.u.fr, o.frag ? 1 : 0); if (o.frag) { const f = o.frag; c3(P, 'fO', f.O); c3(P, 'fN', f.n); c3(P, 'fT', f.t); gl.uniformMatrix3fv(P.u.fR, false, [0, 1, 2].flatMap(j => [0, 1, 2].map(i => f.R[i][j]))); } const C = (o.cortes || []).slice(0, 2); gl.uniform1i(P.u.nc, C.length); if (C.length) for (const [k, x] of [['cp', 'p'], ['cn', 'n'], ['co', 'o'], ['cm', 'm']]) gl.uniform3fv(P.u[k], C.flatMap(c => c[x])); gl.uniform4f(P.u.vis, ...o.vis.map(x => x ? 1 : 0), 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   return { volumen, dibujar, DIST };
 };

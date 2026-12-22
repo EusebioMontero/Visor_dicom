@@ -19,7 +19,7 @@ Al arrancar abre una TAC de cadera en 3D y añade un tórax sintético (una TAC 
 - Paso de cortes, reproducción, zoom, giro, espejo e inversión.
 - Ventana manual y predefinida (pulmón, hueso, cerebro, hígado…).
 - Vista 3D (WebGL2) junto a los planos axial, coronal y sagital, con cruz sincronizada. Funciona con cualquier TAC de al menos 8 cortes.
-- Piezas arrastrables: tornillo canulado, tornillo cortical, aguja guía, tornillo-placa de 135° y prótesis de cadera (vástago y cotilo). Se ven en 3D y en los tres planos.
+- Dos bloques de herramientas, **Fracturas** y **Prótesis**, cada uno con sus piezas y comprobaciones. Las piezas se ven en 3D y en los tres planos.
 - Medidas: distancia, ángulo entre dos líneas, región (media, desviación, mínimo, máximo y área) y valor del punto.
 - Etiquetas DICOM con buscador, y opción de ocultar los datos del paciente en pantalla.
 
@@ -35,17 +35,34 @@ Al arrancar abre una TAC de cadera en 3D y añade un tórax sintético (una TAC 
 | Invertir | `i` |
 | Borrar la última medida | Supr |
 
-### Piezas en 3D
+### Fracturas
+
+Piezas: tornillo canulado, tornillo cortical, aguja guía, tornillo-placa de 135°, placa recta de 3 a 8 orificios y clavo cefalomedular.
+
+1. **Reducir.** La cadera de ejemplo lleva una fractura simulada en el fémur derecho, de cuello o pertrocantérea. El fragmento azul se mueve con los círculos «Mover» y «Girar», o con tracción y rotación paso a paso. Se considera reducida con 2 mm o menos y 5° o menos.
+2. **Fijar.** El visor comprueba:
+   - Canulado: si cruza la fractura y si la rosca queda entera al otro lado, condición para que comprima.
+   - Placa de 135° y clavo: distancia punta-ápice, con aviso por encima de 25 mm. Se mide sobre la TAC, sin corregir magnificación.
+   - Placa recta: cuántos tornillos cogen las dos corticales.
+
+### Prótesis
+
+Piezas: vástago, cotilo y cabeza parcial. Se colocan solas en la cadera más cercana.
+
+- **Corte:** altura del corte del cuello femoral. Los planos muestran siempre la TAC original.
+- **Movilidad:** flexión, extensión, abducción y rotación interna hasta que el cuello del vástago toca el cotilo. No considera choques de hueso ni partes blandas.
+- Vástago: cambio en la longitud de la pierna y en el desplazamiento lateral, y aviso si se sale del fémur.
+- Cotilo: inclinación, anteversión (avisa fuera de 30-50° y 5-25°) y cobertura ósea.
+- Cabeza parcial: comparación con el diámetro de la cabeza original.
+
+### Manejo de las piezas
 
 - Arrastra una pieza desde la barra inferior hasta el hueso, o tócala para colocarla sin arrastrar.
-- Arrastra el cuerpo para moverla, o los círculos de la punta y la cabeza para inclinarla. También se puede hacer en los planos.
+- Arrastra el cuerpo para moverla, o los círculos de los extremos para inclinarla. También se puede hacer en los planos.
 - En los planos, el color sólido es la parte de la pieza que corta ese plano y el tenue es su proyección.
-- En la cadera de ejemplo se indica en qué hueso está la punta, a qué distancia del borde y si atraviesa la articulación. En otros estudios se muestra solo el valor en UH, porque no hay huesos segmentados.
+- **Material** muestra la lista de lo colocado en cada bloque.
 
-La prótesis se coloca sola en la cadera más cercana:
-
-- **Vástago:** se elige la talla que mejor reproduce el centro de la cabeza femoral. Muestra cuánto cambian la longitud de la pierna y el desplazamiento lateral, y avisa si se sale del fémur. En el 3D se oculta la cabeza femoral, como si estuviera cortada; se recupera con «Cabeza femoral». Los planos muestran siempre la TAC original.
-- **Cotilo:** muestra la inclinación y la anteversión, y avisa fuera de 30-50° y 5-25°.
+En tus propios estudios se pueden colocar las piezas, pero no hay reducción ni comprobaciones sobre el hueso, porque los huesos no vienen segmentados.
 
 Las medidas de las piezas son genéricas y no corresponden a ningún fabricante.
 

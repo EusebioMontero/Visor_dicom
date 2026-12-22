@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8">
 <title>Visor DICOM</title>
-<meta name="claude:search" content="Visor DICOM en español para abrir radiografías y TAC (también RM y otras imágenes DICOM) en el navegador. Lee archivos sueltos, carpetas o ZIP sin subirlos, con ventana, cortes, zoom, medidas, ROI, tres planos, etiquetas y vista 3D del hueso. En el 3D se arrastran tornillos, agujas y una placa para ver dónde quedan. Se abre con una TAC de cadera de ejemplo sobre fondo oscuro. DICOM viewer, PACS viewer, CT and X-ray viewer.">
+<meta name="claude:search" content="Visor DICOM en español para abrir radiografías y TAC (también RM y otras imágenes DICOM) en el navegador. Lee archivos sueltos, carpetas o ZIP sin subirlos, con ventana, cortes, zoom, medidas, ROI, tres planos, etiquetas y vista 3D del hueso. En el 3D hay dos bloques: fracturas (reducción, tornillos, placas y clavo) y prótesis de cadera. Se abre con una TAC de cadera de ejemplo. DICOM viewer, PACS viewer, CT and X-ray viewer.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
@@ -81,7 +81,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
 input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radius:50%;background:var(--luz)}
 #pres{padding:0 12px 4px;gap:6px}#pres button{font-size:14px;color:var(--sub);padding:0 10px}#pres button[aria-pressed=true]{color:var(--ink);background:var(--placa2)}
 #herr{padding:0 8px;gap:2px}
-.en3d #desl{display:none}#edi{padding:4px 0}#edi .fila{padding:0 12px;gap:6px}#edi button{font-size:14px;background:var(--placa2);padding:0 12px}
+.en3d #desl{display:none}@media(max-width:999px){.en3d #series{display:none}}
+#blq{padding:4px 12px;gap:6px}#blq i{flex:1}#blq button{font-size:15px;padding:0 12px;color:var(--sub)}#blq #q-fx,#blq #q-pr{background:var(--placa2);font-weight:600;color:var(--ink)}#blq [aria-pressed=true]{background:var(--luz)!important;color:#10222b!important}
+#lMat{margin:0;padding:0 16px 16px;overflow:auto}#lMat div{padding:10px 0;border-top:1px solid var(--placa2)}#lMat dt{font-size:14px;color:var(--sub)}#lMat dd{margin:0;white-space:pre-line}#dMat{height:auto;max-height:80%}#dMat[open]{grid-template-rows:auto minmax(0,1fr)}#edi{padding:4px 0}#edi .fila{padding:0 12px;gap:6px}#edi button{font-size:14px;background:var(--placa2);padding:0 12px}
 #eInf{display:flex;flex-wrap:wrap;gap:0 12px;padding:2px 16px 6px;font-size:15px}#eInf b{font-weight:600}#eEst{color:var(--luz)}#eEst.mal{color:var(--marca);font-weight:600}
 #band{gap:2px}#band button{touch-action:pan-x;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;color:var(--ink)}#band svg{pointer-events:none}
 #pres .ver{color:var(--ink);text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--sub)}#pres label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--sub);padding:0 10px}#rIso{width:130px;flex:none}
@@ -94,8 +96,9 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 <footer id="ctl">
 <div id="desl"><button id="bCine" aria-label="Reproducir"><svg viewBox="0 0 24 24"><path id="pCine" d="M8 5l11 7-11 7z"/></svg></button><input id="rCorte" type="range" min="0" max="0" value="0" aria-label="Corte"><output id="oCorte"></output></div>
 <div id="edi" hidden><div id="eInf"><b id="eTxt"></b><span id="eEst" role="status"></span></div>
-<div class="fila"><button id="e-corta">Más corto</button><button id="e-larga">Más largo</button><button id="e-mete">Meter 1 mm</button><button id="e-saca">Sacar 1 mm</button><button id="e-gira">Girar 5°</button><button id="e-quita">Quitar</button></div></div>
+<div class="fila" id="eBot"></div></div>
 <div id="pres" class="fila" role="group" aria-label="Ventanas"></div>
+<div id="blq" class="fila" role="group" aria-label="Tipo de cirugía" hidden><button id="q-fx">Fracturas</button><button id="q-pr">Prótesis</button><i></i><button id="q-mat">Material</button><button id="q-sal">Salir</button></div>
 <div id="herr" class="fila" role="group" aria-label="Herramientas"></div>
 </footer>
 </div>
@@ -113,5 +116,6 @@ dialog p{margin:0;padding:0 16px 10px;font-size:14px;color:var(--sub)}
 <dialog id="dEtq"><div class="top"><h2>Etiquetas de la imagen</h2><button id="bCerrar">Cerrar</button></div>
 <p>Los archivos se leen en este dispositivo y no se suben. Prototipo no apto para diagnóstico ni para planificar cirugías.</p>
 <input id="fEtq" type="search" placeholder="Buscar nombre, código o valor" aria-label="Buscar etiqueta"><dl id="lEtq"></dl></dialog>
+<dialog id="dMat"><div class="top"><h2>Material colocado</h2><button id="bMat">Cerrar</button></div><dl id="lMat"></dl></dialog>
 <script src="dicom.js"></script><script src="maniqui.js"></script><script src="cadera.js"></script><script src="piezas.js"></script><script src="tresd.js"></script><script src="app.js"></script>
 </body></html>
