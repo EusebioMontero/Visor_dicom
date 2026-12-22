@@ -168,6 +168,7 @@ function botones() {
 }
 function botones3() { // aspecto y vistas del 3D
   const t = S.tres, l = [['Hueso sólido', t.opaco, () => t.opaco = true], ['Translúcido', !t.opaco, () => t.opaco = false], ...(S.etiq ? [['Fémures', t.vis[0], () => t.vis[0] = !t.vis[0]], ['Pelvis', t.vis[1], () => t.vis[1] = !t.vis[1]], ['Sacro', t.vis[2], () => t.vis[2] = !t.vis[2]]] : []), ...VISTAS.map((v, i) => [v[0], null, () => verDesde(i)])];
+  if (S.etiq && S.piezas.some(z => z.t === 'vas')) l.splice(5, 0, ['Cabeza femoral', t.cabeza, () => t.cabeza = !t.cabeza]);
   const u = document.createElement('label'); u.textContent = 'Umbral '; const r = document.createElement('input'); Object.assign(r, { type: 'range', id: 'rIso', min: S.mod === 'CT' ? 100 : 1, max: S.mod === 'CT' ? 700 : Math.round(S.orig[0] * 3), step: 5, value: t.iso }); r.oninput = () => { t.iso = +r.value; moviendo(); pedir(); }; u.append(r);
   $('pres').hidden = false; $('pres').replaceChildren(...l.map(([n, on, f]) => { const b = document.createElement('button'); b.textContent = n; if (on != null) b.setAttribute('aria-pressed', on); else b.className = 'ver'; b.onclick = () => { f(); const x = $('pres').scrollLeft; botones(); $('pres').scrollLeft = x; pedir(); }; return b; }), u);
 }
@@ -249,7 +250,7 @@ async function abrirMpr() {
   }
   const V = s.vol, M = [0, 1, 2].map(i => V.ejes[i].map(Math.abs)); // eje del volumen que mejor sigue a cada eje del paciente
   const orden = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]].map(p => [p, M[p[0]][0] + M[p[1]][1] + M[p[2]][2]]).sort((a, b) => b[1] - a[1])[0][0];
-  s.piezas ||= []; s.tres ||= { opaco: true, vis: [true, true, true], iso: s.mod === 'CT' ? 160 : Math.round(s.v.wc) };
+  s.piezas ||= []; s.tres ||= { opaco: true, cabeza: false, vis: [true, true, true], iso: s.mod === 'CT' ? 160 : Math.round(s.v.wc) };
   mpr = { c: V.n.map((x, i) => i === 2 ? s.i : x >> 1), sel: null, hist: [], pr: 3, p: PLANOS.map(([t, a, b]) => { const ia = a.findIndex(x => x), ib = b.findIndex(x => x), u = orden[ia], w = orden[ib]; return { t, u, w, k: 3 - u - w, fu: V.ejes[u][ia] * a[ia] < 0, fw: V.ejes[w][ib] * b[ib] < 0, tmp: document.createElement('canvas'), l: [letras(a.map(x => -x)), letras(a), letras(b.map(x => -x)), letras(b)] }; }) };
   mpr.p.push({ t: '3D', tres: true, l: ['', '', '', ''] });
   $('tres').replaceChildren(...mpr.p.map((p, i) => panel(p, i)));
@@ -315,17 +316,18 @@ function cerrarMpr() { const q = mpr.p[3]; q?.gl?.getContext('webgl2')?.getExten
 // ---------- Piezas ----------
 const guardar = () => { mpr.hist.push(JSON.stringify([S.piezas, S.piezas.indexOf(mpr.sel)])); if (mpr.hist.length > 60) mpr.hist.shift(); };
 function deshacer() { const h = mpr.hist.pop(); if (!h) return aviso('No hay nada que deshacer.'); const [l, i] = JSON.parse(h); S.piezas = l; mpr.sel = l[i] || null; seguir(); }
-function seguir() { if (mpr.sel) { const t = PIEZAS.punta(mpr.sel); mpr.c = t.map((x, i) => lim(Math.floor(x / S.vol.e[i]), 0, S.vol.n[i] - 1)); } moverMpr(); editor(); }
+const foco = z => z.t === 'vas' ? PIEZAS.centroCabeza(z) : z.t === 'cot' ? z.p : PIEZAS.punta(z); // punto que siguen los planos
+function seguir() { if (mpr.sel) { const t = foco(mpr.sel); mpr.c = t.map((x, i) => lim(Math.floor(x / S.vol.e[i]), 0, S.vol.n[i] - 1)); } moverMpr(); editor(); }
 function tocarPieza(p, x, rad) {
   const q = p.proy(), D = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  if (mpr.sel) { const t = D(aPant(q, PIEZAS.punta(mpr.sel)), x), c = D(aPant(q, mpr.sel.p), x); if (Math.min(t, c) < rad) return { pz: mpr.sel, modo: t <= c ? 'punta' : 'cabeza' }; }
+  if (mpr.sel) { const t = D(aPant(q, PIEZAS.punta(mpr.sel)), x), c = D(aPant(q, mpr.sel.p), x); if (Math.min(t, c) < rad) return { pz: mpr.sel, modo: t <= c ? 'punta' : mpr.sel.t === 'cot' ? 'cuerpo' : 'cabeza' }; }
   let mejor = null, m = rad * .7;
   for (const z of S.piezas) for (const [a, b, r] of PIEZAS.segmentos(z)) { const A = aPant(q, a), B = aPant(q, b), l = D(A, B) ** 2, t = l ? lim(((x[0] - A[0]) * (B[0] - A[0]) + (x[1] - A[1]) * (B[1] - A[1])) / l, 0, 1) : 0, d = D([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t], x) - r * q.s; if (d < m) { m = d; mejor = { pz: z, modo: 'cuerpo' }; } }
   return mejor;
 }
 function moverPieza(p, g, dx, dy) {
   const q = p.proy(), D = PV.sum(q.a.map(x => x * dx / q.s), q.b, dy / q.s), z = g.pz, i = g.ini, punta = PIEZAS.punta(i);
-  if (g.modo === 'cuerpo') z.p = PV.sum(i.p, D); else { z.g = [...i.g]; if (g.modo === 'punta') { z.p = [...i.p]; PIEZAS.girarA(z, PV.sum(PV.sum(punta, D), i.p, -1)); } else { PIEZAS.girarA(z, PV.sum(punta, PV.sum(i.p, D), -1)); z.p = PV.sum(punta, z.d, -z.L); } }
+  if (g.modo === 'cuerpo') z.p = PV.sum(i.p, D); else { z.g = [...i.g]; if (g.modo === 'punta') { z.p = [...i.p]; PIEZAS.girarA(z, PV.sum(PV.sum(punta, D), i.p, -1)); } else { PIEZAS.girarA(z, PV.sum(punta, PV.sum(i.p, D), -1)); z.p = PV.sum(punta, z.d, -PIEZAS.lon(z)); } }
   seguir();
 }
 // Rayo desde la pantalla hasta la superficie del hueso
@@ -336,14 +338,24 @@ function picar(p, x, y) {
 }
 const hastaSalir = (P, d, l, max = 200) => { let k = 0, u = 0; for (; k < max; k += .5) if (et(PV.sum(P, d, k)) === l + 8) u = k; else if (k - u > 4) break; return u; };
 function orientar(z, P, n) { // en el fémur apunta al centro de la cabeza; en el resto, perpendicular a la superficie
+  if (z.t === 'vas' || z.t === 'cot') return protesis(z, P);
   const l = S.etiq ? et(P) & 7 : 0, C = S.cabezas?.[l]; let d = n.map(x => -x); z.p = P; z.g = aV([0, 0, 1]);
   if (C && z.t !== 'cor') { const w = PV.sum(C, P, -1); if (Math.hypot(...w) > 35) { d = PV.uni(w); const T = PIEZAS.TIPOS[z.t]; z.L = lim(Math.floor((Math.hypot(...w) + hastaSalir(C, d, l) - 6) / T.paso) * T.paso, T.min, T.max); } }
   PIEZAS.girarA(z, d); return z;
 }
+const izq = P => PV.dot(PV.sum(P, tamV(), -.5), aV([1, 0, 0])) > 0; // lado izquierdo del paciente
+function protesis(z, P) { // en la cadera de ejemplo encaja con el centro de la cabeza femoral y el eje del fémur
+  const l = izq(P) ? 5 : 4, m = l === 5 ? -1 : 1, C = S.cabezas?.[l]; // m: hacia dentro
+  if (z.t === 'cot') { const r = Math.PI / 180, I = 42 * r, A = 16 * r; z.p = C ? [...C] : P; z.g = aV([0, 0, 1]); PIEZAS.girarA(z, aV([m * Math.cos(A) * Math.sin(I), Math.sin(A), Math.cos(A) * Math.cos(I)])); return z; }
+  if (!C) { z.p = P; z.g = aV([m, 0, 0]); PIEZAS.girarA(z, aV([m * .09, 0, -1])); return z; }
+  const [o, d] = S.ejes[l], w = PV.sum(C, o, -1), k = PV.dot(w, d), pie = PV.sum(o, d, k), g = PV.sum(C, pie, -1), T = PIEZAS.TIPOS.vas;
+  z.L = lim(Math.round((Math.hypot(...g) - 34) / 2), T.min, T.max); z.g = PV.uni(g); z.p = PV.sum(pie, d, PIEZAS.offset(z.L) * .8391); PIEZAS.girarA(z, d); return z;
+}
 const nueva = t => ({ t, L: PIEZAS.TIPOS[t].L, p: [0, 0, 0], d: [1, 0, 0], g: [0, 0, 1] });
 function ponerTocando(t) { // sin arrastrar: la coloca en un sitio razonable
   guardar(); const z = nueva(t);
-  if (S.etiq) {
+  if (t === 'vas' || t === 'cot') { const s = aV([1, 0, 0]), c = tamV().map(x => x / 2), hay = S.piezas.some(x => x.t === t && izq(foco(x))); protesis(z, PV.sum(c, s, hay ? -60 : 60)); }
+  else if (S.etiq) {
     const n = S.piezas.filter(x => x.t === t).length, lado = t === 'dhs' && n % 2 ? 5 : 4, s = lado === 4 ? 1 : -1, d = PV.uni([.8 * s, -.17, .57]), up = PV.uni([-.57 * s, 0, .8]), of = [[0, -5, 0], [0, 6, 6], [0, 6, -6]][n % 3];
     let C = S.cabezas[lado]; if (t !== 'dhs') C = PV.sum(PV.sum(C, up, of[1]), [0, 1, 0], of[2]);
     const T = PIEZAS.TIPOS[t], at = hastaSalir(C, d.map(x => -x), lado), ad = hastaSalir(C, d, lado); z.g = up;
@@ -367,6 +379,12 @@ function arrastreNuevo(e, t) { // arrastrar desde la bandeja hasta el hueso
   addEventListener('pointermove', mov); addEventListener('pointerup', fin); addEventListener('pointercancel', fin);
 }
 function estado(z) { // dónde queda la pieza respecto al hueso
+  const mas = x => (Math.round(x) > 0 ? '+' : '') + fmt(Math.round(x) + 0, 0);
+  if (z.t === 'cot') { const E = S.vol.ejes, a = [0, 1, 2].map(i => -(E[0][i] * z.d[0] + E[1][i] * z.d[1] + E[2][i] * z.d[2])), g = 180 / Math.PI, I = Math.atan2(Math.abs(a[0]), -a[2]) * g, A = Math.asin(lim(-a[1], -1, 1)) * g, mal = I < 30 || I > 50 || A < 5 || A > 25; return [`Inclinación ${fmt(I, 0)}°, anteversión ${fmt(A, 0)}°${mal ? ': fuera de lo habitual' : ''}`, mal]; }
+  if (z.t === 'vas') {
+    if (!S.etiq) return ['Sin referencia del fémur en este estudio', false]; const h = foco(z), l = izq(h) ? 5 : 4, [, d] = S.ejes[l], D = PV.sum(h, S.cabezas[l], -1), a = -PV.dot(D, d), w = PV.sum(S.cabezas[l], S.ejes[l][0], -1), g = PV.uni(PV.sum(w, d, -PV.dot(w, d))), P = PIEZAS.superficie(z, 14).filter(p => indice(p) >= 0), f = P.filter(p => et(p) !== l + 8).length / Math.max(1, P.length);
+    return f > .03 ? ['El vástago se sale del fémur', true] : [`Longitud de la pierna ${mas(a)} mm, desplazamiento lateral ${mas(PV.dot(D, g))} mm`, Math.abs(a) > 10];
+  }
   const t = PIEZAS.punta(z); if (!S.etiq) return [`Punta: ${fmt(uh(t), 0)}${unidad()}`, false];
   const e = et(t), l = e & 7, h = new Set(); for (let k = 0; k <= z.L; k += .7) { const x = et(PV.sum(z.p, z.d, k)); if (x > 7) h.add(x & 7); }
   if ([...h].some(x => x > 3) && [...h].some(x => x < 3)) return ['Atraviesa la articulación de la cadera', true];
@@ -376,11 +394,11 @@ function estado(z) { // dónde queda la pieza respecto al hueso
 }
 function editor() {
   const z = mpr?.sel; $('edi').hidden = !z; if (!z) return; const T = PIEZAS.TIPOS[z.t], [t, mal] = estado(z);
-  $('eTxt').textContent = `${T.n} × ${z.L} mm`; $('eEst').textContent = t; $('eEst').className = mal ? 'mal' : ''; $('e-corta').disabled = z.L <= T.min; $('e-larga').disabled = z.L >= T.max; $('e-gira').hidden = z.t !== 'dhs';
+  $('eTxt').textContent = PIEZAS.nombre(z); $('e-corta').textContent = T.talla ? 'Más pequeño' : 'Más corto'; $('e-larga').textContent = T.talla ? 'Más grande' : 'Más largo'; $('eEst').textContent = t; $('eEst').className = mal ? 'mal' : ''; $('e-corta').disabled = z.L <= T.min; $('e-larga').disabled = z.L >= T.max; $('e-gira').hidden = !['dhs', 'vas'].includes(z.t);
 }
 $('edi').onclick = e => {
   const k = e.target.closest('button')?.id.slice(2), z = mpr?.sel; if (!k || !z) return; const T = PIEZAS.TIPOS[z.t]; guardar();
-  if (k === 'corta' || k === 'larga') z.L = lim(z.L + (k === 'larga' ? T.paso : -T.paso), T.min, T.max); else if (k === 'mete') z.p = PV.sum(z.p, z.d); else if (k === 'saca') z.p = PV.sum(z.p, z.d, -1);
+  if (k === 'corta' || k === 'larga') { const c = z.t === 'vas' && foco(z); z.L = lim(z.L + (k === 'larga' ? T.paso : -T.paso), T.min, T.max); if (c) { const a = PV.dot(PV.sum(c, foco(z), -1), z.d); z.p = PV.sum(z.p, z.d, a); } } else if (k === 'mete') z.p = PV.sum(z.p, z.d); else if (k === 'saca') z.p = PV.sum(z.p, z.d, -1);
   else if (k === 'gira') { const w = PV.cruz(z.d, z.g), a = Math.PI / 36; z.g = PV.uni(PV.sum(z.g.map(x => x * Math.cos(a)), w, Math.sin(a))); }
   else if (k === 'quita') { S.piezas.splice(S.piezas.indexOf(z), 1); mpr.sel = null; }
   seguir(); botones();
@@ -392,7 +410,7 @@ function dibujarMpr() {
     const [w, h] = ajustar(p.cv), x = p.cv.getContext('2d'), q = p.proy(); if (w < 2 || h < 2) return; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
     if (p.tres) {
       const cal = mpr.mano ? Math.min(1, Math.sqrt(130000 / (w * h))) : Math.min(dpr, Math.sqrt(700000 / (w * h))), W = Math.round(w * cal), H = Math.round(h * cal), c = p.cam, k = JSON.stringify([W, H, c.R, c.U, c.pan, c.z, S.piezas, S.piezas.indexOf(mpr.sel), S.tres]);
-      if (p.key !== k) { p.key = k; if (p.gl.width !== W || p.gl.height !== H) { p.gl.width = W; p.gl.height = H; } p.v3.dibujar({ R: c.R, U: c.U, F: c.F, cen: c.cen, pan: c.pan, esc: 1 / q.s * w / W }, S.piezas, { ...S.tres, sel: mpr.sel }); }
+      if (p.key !== k) { p.key = k; if (p.gl.width !== W || p.gl.height !== H) { p.gl.width = W; p.gl.height = H; } p.v3.dibujar({ R: c.R, U: c.U, F: c.F, cen: c.cen, pan: c.pan, esc: 1 / q.s * w / W }, S.piezas, { ...S.tres, sel: mpr.sel, cortes: S.etiq && !S.tres.cabeza ? S.piezas.filter(z => z.t === 'vas').map(PIEZAS.reseccion) : [] }); }
       const E = V.ejes, pac = a => [0, 1, 2].map(i => E[0][i] * a[0] + E[1][i] * a[1] + E[2][i] * a[2]), r = pac(c.R), u = pac(c.U); [r.map(x => -x), r, u, u.map(x => -x)].forEach((v, i) => p.let[i].textContent = letras(v));
       p.info.textContent = S.credito || '';
     } else {
@@ -414,8 +432,8 @@ function dibujarMpr() {
 const color = (z, a) => { const c = z === mpr.sel ? [1, .5, .38] : PIEZAS.TIPOS[z.t].color; return [...c.map(x => Math.round(x * 255)), a]; };
 function seccion(x, p, q, z) { // contorno proyectado (tenue) y sección real en este corte (sólida)
   const [r, g, b] = color(z, 0), pr = PIEZAS.segmentos(z), k = p.k, cota = (mpr.c[k] + .5) * S.vol.e[k];
-  x.strokeStyle = `rgba(${r},${g},${b},.3)`; x.lineCap = 'butt'; for (const [a, c, R] of pr) { x.lineWidth = Math.max(1.5, R * 2 * q.s); x.beginPath(); x.moveTo(...aPant(q, a)); x.lineTo(...aPant(q, c)); x.stroke(); }
-  const min = [0, 1, 2].map(i => Math.min(...pr.flatMap(s => [s[0][i], s[1][i]])) - 10), max = [0, 1, 2].map(i => Math.max(...pr.flatMap(s => [s[0][i], s[1][i]])) + 10); if (cota < min[k] || cota > max[k]) return;
+  x.strokeStyle = `rgba(${r},${g},${b},.3)`; x.lineCap = 'butt'; for (const [a, c, R, no] of pr) { if (no) continue; if (a === c || Math.hypot(...PV.sum(a, c, -1)) < .1) { x.fillStyle = x.strokeStyle; x.beginPath(); x.arc(...aPant(q, a), R * q.s, 0, 7); x.fill(); continue; } x.lineWidth = Math.max(1.5, R * 2 * q.s); x.beginPath(); x.moveTo(...aPant(q, a)); x.lineTo(...aPant(q, c)); x.stroke(); }
+  const min = [0, 1, 2].map(i => Math.min(...pr.flatMap(s => [s[0][i] - s[2], s[1][i] - s[2]])) - 6), max = [0, 1, 2].map(i => Math.max(...pr.flatMap(s => [s[0][i] + s[2], s[1][i] + s[2]])) + 6); if (cota < min[k] || cota > max[k]) return;
   const e = Math.max(.35, .8 / q.s), W = Math.ceil((max[p.u] - min[p.u]) / e), H = Math.ceil((max[p.w] - min[p.w]) / e), im = new ImageData(W, H), u = new Uint32Array(im.data.buffer), B = PIEZAS.base(z), partes = PIEZAS.de(z), P = [0, 0, 0], col = (240 << 24 | b << 16 | g << 8 | r) >>> 0; P[k] = cota;
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { P[p.u] = p.fu ? max[p.u] - (i + .5) * e : min[p.u] + (i + .5) * e; P[p.w] = p.fw ? max[p.w] - (j + .5) * e : min[p.w] + (j + .5) * e; const d = [P[0] - z.p[0], P[1] - z.p[1], P[2] - z.p[2]]; if (PIEZAS.dentro(partes, [PV.dot(d, B[0]), PV.dot(d, B[1]), PV.dot(d, B[2])])) u[j * W + i] = col; }
   const c = seccion.c ||= document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').putImageData(im, 0, 0);
