@@ -1,0 +1,11 @@
+# Estudios médicos: nunca deben acabar en el repositorio
+*.dcm
+*.dicom
+*.ima
+*.zip
+DICOMDIR
+DICOM/
+estudios/
+
+node_modules/
+.DS_Store

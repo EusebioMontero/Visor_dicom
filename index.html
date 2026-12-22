@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Visor DICOM</title>
+<meta name="claude:search" content="Visor DICOM en español para abrir radiografías y TAC (también RM y otras imágenes DICOM) en el navegador. Lee archivos sueltos, carpetas o ZIP sin subirlos, con ventana, cortes, zoom, medidas, ROI, reconstrucción multiplanar y etiquetas. Pantalla oscura con la imagen a toda la vista y un tórax sintético de ejemplo. DICOM viewer, PACS viewer, CT and X-ray viewer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--placa:#1b2f3a;--placa2:#274350;--ink:#eaf2f4;--sub:#a9c0c9;--luz:#bfe3ee;--marca:#ff8f70}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--placa);color:var(--ink);font:16px/1.4 "IBM Plex Sans",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;border-radius:8px;min-height:44px;padding:0 12px;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible,canvas:focus-visible{outline:2px solid var(--luz);outline-offset:-2px}
+button:disabled{opacity:.4}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#app{height:100%;display:grid;grid-template:"cab" auto "ser" auto "vis" minmax(0,1fr) "ctl" auto/minmax(0,1fr)}
+.fila{display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none}.fila::-webkit-scrollbar{display:none}.fila>*{flex:none}
+</style></head><body>
+<div id="app">
+<style>
+header{grid-area:cab;display:flex;align-items:center;gap:6px;padding:4px 8px 4px 16px}
+h1{font-size:18px;font-weight:600;margin:0;flex:1;white-space:nowrap}
+.pri{background:var(--luz);color:#10222b;font-weight:600}
+.sec{background:var(--placa2)}
+@media(max-width:760px){.ancho{display:none}}
+</style>
+<header><h1>Visor DICOM</h1>
+<button id="bEtq" class="sec">Etiquetas</button>
+<button id="bCarp" class="sec ancho">Abrir carpeta</button>
+<button id="bAbrir" class="pri">Abrir</button>
+<input id="fArch" type="file" multiple hidden><input id="fCarp" type="file" webkitdirectory hidden></header>
+<style>
+#series{grid-area:ser;padding:2px 12px 8px;gap:8px}
+#series button{display:flex;gap:10px;align-items:center;padding:4px 12px 4px 4px;background:none;text-align:left;font-size:14px;line-height:1.25;max-width:250px;color:var(--sub)}
+#series button[aria-pressed=true]{background:var(--placa2);color:var(--ink)}
+#series canvas{width:44px;height:44px;border-radius:5px;background:#000;flex:none}
+#series span{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+@media(min-width:1000px){#app{grid-template:"cab cab" auto "ser vis" minmax(0,1fr) "ser ctl" auto/240px minmax(0,1fr)}#series{flex-direction:column;align-items:stretch;overflow-y:auto}#series button{max-width:none}}
+</style>
+<nav id="series" class="fila" aria-label="Series"></nav>
+<style>
+#vis{grid-area:vis;position:relative;background:#000;overflow:hidden}
+#vis canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none}
+#uno{position:absolute;inset:0}
+#tres{position:absolute;inset:0;display:grid;gap:3px;background:var(--placa);grid-template:"a a" 1.25fr "b c" 1fr/1fr 1fr}
+#tres>div{position:relative;background:#000;overflow:hidden}#tres>div:first-child{grid-area:a}
+@media(min-width:760px){#tres{grid-template:"a b" 1fr "a c" 1fr/1.3fr 1fr}}
+.txt{position:absolute;pointer-events:none;font-size:13px;line-height:1.35;color:var(--luz);text-shadow:0 0 3px #000,0 1px 2px #000;white-space:pre-line;font-variant-numeric:tabular-nums;max-width:48%;overflow-wrap:anywhere}
+.si{left:10px;top:8px}.sd{right:10px;top:8px;text-align:right}.ii{left:10px;bottom:8px}.id{right:10px;bottom:8px;text-align:right}
+.or{position:absolute;pointer-events:none;font-weight:600;color:#fff;text-shadow:0 0 4px #000,0 0 2px #000}
+.or.n{top:8px;left:50%;translate:-50%}.or.s{bottom:8px;left:50%;translate:-50%}.or.o{left:10px;top:50%;translate:0 -50%}.or.e{right:10px;top:50%;translate:0 -50%}
+#aviso{position:absolute;left:12px;right:12px;bottom:56px;margin:auto;width:fit-content;max-width:min(520px,calc(100% - 24px));background:var(--placa2);border-radius:10px;padding:10px 14px;font-size:15px}
+#carga{position:absolute;inset:0;background:#000c;display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;padding:20px}
+#carga i{display:block;width:220px;height:6px;border-radius:3px;background:var(--placa2);overflow:hidden}#carga b{display:block;height:100%;width:0;background:var(--luz)}
+#soltar{position:absolute;inset:0;background:#1b2f3ae6;display:grid;place-content:center;font-size:22px;font-weight:600;pointer-events:none}
+</style>
+<main id="vis">
+<div id="uno"><canvas id="cv" tabindex="0" aria-label="Imagen DICOM"></canvas>
+<div class="txt si" id="tSI"></div><div class="txt sd" id="tSD"></div><div class="txt ii" id="tII"></div><div class="txt id" id="tID"></div>
+<div class="or n" id="oN"></div><div class="or s" id="oS"></div><div class="or o" id="oO"></div><div class="or e" id="oE"></div></div>
+<div id="tres" hidden></div>
+<div id="aviso" role="status" hidden></div>
+<div id="carga"><span id="cTxt">Generando un tórax de ejemplo</span><i><b id="cBar"></b></i></div>
+<div id="soltar" hidden>Suelta aquí los archivos</div>
+</main>
+<style>
+#ctl{grid-area:ctl;padding:4px 0 max(6px,env(safe-area-inset-bottom))}
+#desl{display:flex;align-items:center;gap:4px;padding:0 14px 0 4px}
+#desl output{font-size:14px;font-variant-numeric:tabular-nums;color:var(--sub);min-width:62px;text-align:right}
+input[type=range]{flex:1;appearance:none;-webkit-appearance:none;background:none;height:44px;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:var(--placa2)}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:var(--placa2)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-11px;border-radius:50%;background:var(--luz)}
+input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radius:50%;background:var(--luz)}
+#pres{padding:0 12px 4px;gap:6px}#pres button{font-size:14px;color:var(--sub);padding:0 10px}#pres button[aria-pressed=true]{color:var(--ink);background:var(--placa2)}
+#herr{padding:0 8px;gap:2px}
+#herr button,#acc button{display:grid;justify-items:center;align-content:center;gap:2px;font-size:13px;min-width:62px;min-height:54px;padding:4px 6px;color:var(--sub)}
+#herr button[aria-pressed=true]{background:var(--luz);color:#10222b}#herr button.on{color:var(--luz);background:var(--placa2)}
+#herr hr{width:1px;height:32px;border:0;background:var(--placa2);margin:0 4px}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+</style>
+<footer id="ctl">
+<div id="desl"><button id="bCine" aria-label="Reproducir"><svg viewBox="0 0 24 24"><path id="pCine" d="M8 5l11 7-11 7z"/></svg></button><input id="rCorte" type="range" min="0" max="0" value="0" aria-label="Corte"><output id="oCorte"></output></div>
+<div id="pres" class="fila" role="group" aria-label="Ventanas"></div>
+<div id="herr" class="fila" role="group" aria-label="Herramientas"></div>
+</footer>
+</div>
+<style>
+dialog{border:0;padding:0;color:var(--ink);background:var(--placa);border-radius:14px;width:min(720px,calc(100% - 24px));height:min(760px,calc(100% - 48px))}
+dialog::backdrop{background:#000a}
+dialog[open]{display:grid;grid-template-rows:auto auto auto minmax(0,1fr)}
+dialog .top{display:flex;align-items:center;padding:8px 8px 0 16px}h2{font-size:18px;margin:0;flex:1}
+dialog p{margin:0;padding:0 16px 10px;font-size:14px;color:var(--sub)}
+#fEtq{margin:0 16px 10px;height:44px;border:0;border-radius:8px;background:var(--placa2);padding:0 12px}
+#fEtq::placeholder{color:var(--sub)}
+#lEtq{overflow:auto;margin:0;padding:0 16px 16px}
+#lEtq div{padding:8px 0;border-top:1px solid var(--placa2)}#lEtq dt{font-size:13px;color:var(--sub)}#lEtq dd{margin:0;overflow-wrap:anywhere}
+</style>
+<dialog id="dEtq"><div class="top"><h2>Etiquetas de la imagen</h2><button id="bCerrar">Cerrar</button></div>
+<p>Los archivos se leen en este dispositivo y no se suben. Prototipo no apto para diagnóstico.</p>
+<input id="fEtq" type="search" placeholder="Buscar nombre, código o valor" aria-label="Buscar etiqueta"><dl id="lEtq"></dl></dialog>
+<script src="dicom.js"></script><script src="maniqui.js"></script><script src="app.js"></script>
+</body></html>
