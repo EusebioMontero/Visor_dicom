@@ -202,10 +202,10 @@ srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Servid
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 d = arrancar(); cap = d.capabilities; version = f"{cap['browserName']} {cap['browserVersion']} ({cap.get('platformName')})"; print(version)
 d.get(f'http://127.0.0.1:{srv.server_port}/control'); PUEDE = js(CONTROL); print('el ordenador dibuja:', PUEDE)
-# Safari descarta los clics de WebDriver mientras su ventana no tiene el foco: se pulsa hasta que llega uno, antes de abrir el visor
-js("window.clics=0;addEventListener('pointerdown',()=>clics++)")
+# Safari descarta el botón izquierdo de WebDriver mientras su ventana no tiene el foco, y se lo da el derecho: se pulsa antes de abrir el visor
+js("window.clics=0;addEventListener('pointerdown',e=>clics+=e.button===0);addEventListener('contextmenu',e=>e.preventDefault())")
 for _ in range(15):
-    ActionChains(d).move_to_element(d.find_element(By.TAG_NAME, 'body')).click().perform()
+    ActionChains(d).context_click(d.find_element(By.TAG_NAME, 'body')).pause(.2).click().perform()
     if js('return clics>0&&document.hasFocus()'): break
     time.sleep(.3)
 else: print('la ventana sigue sin foco', flush=True)

@@ -1,4 +1,4 @@
-import pathlib,subprocess,sys
+import pathlib,subprocess,sys  # segunda vuelta
 s=pathlib.Path('pruebas/navegador.py').read_text(); i=s.index("    @prueba('Fracturas: reducir"); j=s.index("finally:\n    d.quit()")
 pathlib.Path('pruebas/corta.py').write_text(s[:i]+s[j:])
 for k in range(8):
