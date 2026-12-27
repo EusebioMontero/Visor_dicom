@@ -167,6 +167,14 @@ def huella(sel):
     time.sleep(.5); return js(HUELLA, sel)
 
 
+def bajar(url):
+    for i in range(5):
+        try: return urllib.request.urlopen(url, timeout=20).read()
+        except OSError:
+            if i == 4: raise
+            time.sleep(1 + i)
+
+
 def con_3d():
     if not PUEDE['d3']: raise Omitida('este ordenador no tiene WebGL')
 
@@ -376,8 +384,8 @@ try:
     for nombre, (pref, cortes) in TAC.items() if os.environ.get('TAC_REAL') else ():
         @prueba('TAC real: ' + nombre)
         def _():
-            claves = re.findall(r'<Key>([^<]+)</Key>', urllib.request.urlopen(f'{CUBO}?list-type=2&prefix={pref}').read().decode()); assert len(claves) == cortes, f'{len(claves)} archivos'
-            with concurrent.futures.ThreadPoolExecutor(16) as ex: datos = list(ex.map(lambda k: urllib.request.urlopen(CUBO + k).read(), claves))
+            claves = re.findall(r'<Key>([^<]+)</Key>', bajar(f'{CUBO}?list-type=2&prefix={pref}').decode()); assert len(claves) == cortes, f'{len(claves)} archivos'
+            with concurrent.futures.ThreadPoolExecutor(16) as ex: datos = list(ex.map(lambda k: bajar(CUBO + k), claves))
             with zipfile.ZipFile(SALIDA / 'tac.zip', 'w', zipfile.ZIP_DEFLATED, compresslevel=1) as f:
                 for k, b in zip(claves, datos): f.writestr(k, b)
             ajs("visor.series[0].marca=1;await visor.abrir([new File([await (await fetch('/tac.zip')).blob()],'tac.zip')])"); (SALIDA / 'tac.zip').unlink()
