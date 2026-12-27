@@ -149,6 +149,15 @@ const DICOM = (() => {
     return out;
   }
 
+  // Safari da InvalidStateError al leer un canvas si justo entonces se reinicia su proceso gráfico: con otro canvas, un momento después, funciona.
+  async function pixeles(im, w, h, ajustar) {
+    for (let i = 0; ; i++) try {
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      const x = cv.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; if (ajustar) x.drawImage(im, 0, 0, w, h); else x.drawImage(im, 0, 0);
+      return x.getImageData(0, 0, w, h);
+    } catch (e) { if (e.name !== 'InvalidStateError' || i === 3) throw e; await new Promise(r => setTimeout(r, 200)); }
+  }
+
   // ---------- Radiografías en JPG o PNG ----------
   // Se pasan a grises. No traen escala fiable (los ppp del archivo no son los de la radiografía): sx y sy quedan a 0 hasta calibrar.
   const formato = b => b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF ? 'JPG' : b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47 ? 'PNG' : '';
@@ -158,10 +167,8 @@ const DICOM = (() => {
     const url = URL.createObjectURL(blob), im = new Image(); // <img> aplica el giro EXIF de las fotos de móvil
     try {
       im.src = url; await im.decode();
-      const w = im.naturalWidth, h = im.naturalHeight, k = Math.min(1, Math.sqrt(MAXPX / (w * h))), cv = document.createElement('canvas');
-      cv.width = Math.max(1, Math.floor(w * k)); cv.height = Math.max(1, Math.floor(h * k));
-      const x = cv.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, cv.width, cv.height);
-      return x.getImageData(0, 0, cv.width, cv.height);
+      const w = im.naturalWidth, h = im.naturalHeight, k = Math.min(1, Math.sqrt(MAXPX / (w * h)));
+      return await pixeles(im, Math.max(1, Math.floor(w * k)), Math.max(1, Math.floor(h * k)), true);
     } finally { URL.revokeObjectURL(url); }
   }
   async function foto(blob, nombre, tipo) {
@@ -285,8 +292,7 @@ const DICOM = (() => {
         } else if (p.bits > 8) { datos = conCodec(await mod(CDN + '@cornerstonejs/codec-libjpeg-turbo-12bit@0.4.7/dist/libjpegturbo12js.js', 'libjpegturbo12js'), 'JPEGDecoder', u8).datos; }
         else {
           const bm = await createImageBitmap(new Blob([u8], { type: 'image/jpeg' }), { colorSpaceConversion: 'none' });
-          const cv = document.createElement('canvas'); cv.width = cols; cv.height = rows;
-          const x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(bm, 0, 0); const d = x.getImageData(0, 0, cols, rows).data;
+          const d = (await pixeles(bm, cols, rows, false)).data;
           if (spp === 3) return { w: cols, h: rows, rgba: d };
           datos = new Uint8Array(n); for (let i = 0; i < n; i++) datos[i] = d[i * 4];
         }

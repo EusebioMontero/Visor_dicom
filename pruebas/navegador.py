@@ -337,6 +337,11 @@ try:
           for(let i=0;i<100&&(visor.series[0].marca||!visor.S.actual);i++)await new Promise(r=>setTimeout(r,50));const f=visor.S.actual;let h=0;for(const v of f.datos)h=(h*31+v)|0;o[n]=[f.w,f.h,h]}return o""")
         assert h['foto.png'][:2] == [300, 200] and h['foto.jpg'][2] != h['girada.jpg'][2], str(h); return json.dumps(h)
 
+    @prueba('JPG: un fallo pasajero al leer el canvas no lo pierde')
+    def _():
+        n = ajs("""const P=CanvasRenderingContext2D.prototype,g=P.getImageData;let n=0;P.getImageData=function(...q){if(n++<2)throw new DOMException('simulado','InvalidStateError');return g.apply(this,q)};
+          try{const f=await DICOM.foto(await (await fetch('/foto.png')).blob(),'x','PNG');return [n,f.cols,f.rows]}finally{P.getImageData=g}"""); assert n == [3, 300, 200], str(n)
+
     @prueba('Calibrar la radiografía y medir')
     def _():
         pulsar('#h-cal'); raton(CV, (-60, 0), (60, 0)); esperar('dCal.open', 5); e = d.find_element(By.ID, 'fCal'); e.clear(); e.send_keys('50'); pulsar('#foCal .pri'); assert not js('return dCal.open')
