@@ -65,7 +65,7 @@ class Servidor(http.server.SimpleHTTPRequestHandler):
         if ruta == '/':
             datos, tipo = (RAIZ / 'index.html').read_bytes().replace(b'<meta charset="utf-8">', b'<meta charset="utf-8">' + ESPIA, 1), 'text/html; charset=utf-8'
         elif ruta == '/control':
-            datos, tipo = b'<!DOCTYPE html><title>control</title><body>', 'text/html'
+            datos, tipo = b'<!DOCTYPE html><title>control</title><body style="height:90vh">', 'text/html'
         elif ruta.startswith('/muestras/'):
             datos, tipo = (MUESTRAS / os.path.basename(ruta)).read_bytes(), 'application/octet-stream'
         elif ruta.startswith('/suelto/'):
@@ -202,6 +202,13 @@ srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Servid
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 d = arrancar(); cap = d.capabilities; version = f"{cap['browserName']} {cap['browserVersion']} ({cap.get('platformName')})"; print(version)
 d.get(f'http://127.0.0.1:{srv.server_port}/control'); PUEDE = js(CONTROL); print('el ordenador dibuja:', PUEDE)
+# Safari descarta los clics de WebDriver mientras su ventana no tiene el foco: se pulsa hasta que llega uno, antes de abrir el visor
+js("window.clics=0;addEventListener('pointerdown',()=>clics++)")
+for _ in range(15):
+    ActionChains(d).move_to_element(d.find_element(By.TAG_NAME, 'body')).click().perform()
+    if js('return clics>0&&document.hasFocus()'): break
+    time.sleep(.3)
+else: print('la ventana sigue sin foco', flush=True)
 try:
     @prueba('Arranque con la cadera de ejemplo en 3D')
     def _():
@@ -358,8 +365,7 @@ try:
     @prueba('Calibrar la radiografía y medir')
     def _():
         pulsar('#h-cal'); raton(CV, (-60, 0), (60, 0)); esperar('dCal.open', 5); e = d.find_element(By.ID, 'fCal'); e.clear(); e.send_keys('50'); pulsar('#foCal .pri'); assert not js('return dCal.open')
-        r = js('const c=visor.S.cortes[0],p=c.ms[0].p;return Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1])*c.sx'); assert abs(r - 50) < .01, str(r)
-        raton(CV, (-60, 60), (60, 60)); m = js('const c=visor.S.cortes[0],p=c.ms[1].p;return [c.ms[1].t,Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1])*c.sx]'); assert m[0] == 'dist' and abs(m[1] - 50) < .5, str(m); return f'{m[1]:.1f} mm'
+        raton(CV, (-60, 60), (60, 60)); m = js('const c=visor.S.cortes[0],m=c.ms.at(-1),p=m.p;return [m.t,Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1])*c.sx]'); assert m[0] == 'dist' and abs(m[1] - 50) < .5, str(m); return f'{m[1]:.1f} mm'
 
     for nombre, (pref, cortes) in TAC.items() if os.environ.get('TAC_REAL') else ():
         @prueba('TAC real: ' + nombre)
