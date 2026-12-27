@@ -12,6 +12,7 @@ import concurrent.futures, functools, http.server, json, os, pathlib, re, sys, t
 
 import pydicom, pydicom.data, pydicom.encaps
 from selenium import webdriver
+from selenium.common.exceptions import SessionNotCreatedException
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
@@ -77,7 +78,12 @@ class Servidor(http.server.SimpleHTTPRequestHandler):
 
 
 def arrancar():
-    if NAV == 'safari': d = webdriver.Safari()
+    if NAV == 'safari':
+        for i in range(3):  # el primer arranque de Safari en un Mac recién creado puede pasar de los 30 s que espera safaridriver
+            try: d = webdriver.Safari(); break
+            except SessionNotCreatedException:
+                if i == 2: raise
+                print('Safari no ha arrancado a tiempo: se reintenta', flush=True); time.sleep(5)
     elif NAV == 'firefox': d = webdriver.Firefox()
     else:
         o = webdriver.ChromeOptions()
