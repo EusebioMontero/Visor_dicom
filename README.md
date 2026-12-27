@@ -14,6 +14,10 @@ python3 -m http.server 8000
 
 Al arrancar abre una TAC de cadera en 3D y añade un tórax sintético (una TAC de 100 cortes y su radiografía) para probarlo sin estudios propios. La cadera solo se carga si la carpeta se sirve por HTTP; si se abre `index.html` directamente, aparece solo el tórax. Con **Abrir** se cargan archivos sueltos o un ZIP. En ordenador también se puede abrir una carpeta o arrastrar los archivos.
 
+### Versión
+
+El número aparece junto al título. Al publicar un cambio hay que subirlo en `index.html`: en la cabecera y en el `?v=` de los seis scripts, que obliga al navegador a descargar los nuevos en vez de usar los que tenía guardados.
+
 ## Funciones
 
 - Radiografías en JPG o PNG, con calibración y regla en milímetros.
