@@ -3,8 +3,8 @@ on: { push: { paths: ['.diag/**'] } }
 permissions: { contents: read }
 jobs:
   d:
-    name: ${{ matrix.so }}
-    strategy: { fail-fast: false, matrix: { so: [macos-15, macos-26] } }
+    name: ${{ matrix.so }} ${{ matrix.n }}
+    strategy: { fail-fast: false, matrix: { so: [macos-15, macos-26], n: [1, 2] } }
     runs-on: ${{ matrix.so }}
     timeout-minutes: 8
     steps:
