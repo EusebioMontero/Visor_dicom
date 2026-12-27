@@ -85,9 +85,9 @@ function dibujar() {
 const dist = (c, a, b) => Math.hypot((a[0] - b[0]) * (c.sx || 1), (a[1] - b[1]) * (c.sy || 1));
 const mm = (c, x) => fmt(x) + (c.sx ? ' mm' + (c.det ? ' (detector)' : '') : ' px');
 const valor = (f, x, y) => { x = Math.floor(x); y = Math.floor(y); if (x < 0 || y < 0 || x >= f.w || y >= f.h) return null; const i = y * f.w + x; return f.rgba ? [...f.rgba.slice(i * 4, i * 4 + 3)].join(', ') : f.datos[i] * f.pend + f.inter; };
-// Calibración de una imagen sin escala: la da una línea de referencia de longitud real conocida.
-const referencia = c => c.ms.find(o => o.t === 'cal' && o.mm);
-function recalibrar(c) { if (!c.inst.foto) return; const o = referencia(c), l = o && Math.hypot(o.p[0][0] - o.p[1][0], o.p[0][1] - o.p[1][1]); c.sx = c.sy = l ? o.mm / l : 0; }
+// Escala de las imágenes calibradas: dura lo que la página abierta, también si se vuelve a abrir el mismo archivo.
+const escalas = new Map();
+function calibrar(c, mm, px) { c.ref = mm; c.sx = c.sy = mm ? mm / px : 0; if (mm) escalas.set(c.clave, [mm, px]); else escalas.delete(c.clave); }
 function regla(m, c, w, h) {
   const k = Math.hypot(m.a, m.b) / c.sx, tope = lim(w - 230, 70, 260) / k, e = 10 ** Math.floor(Math.log10(tope)), L = [5, 2, 1].find(x => x * e <= tope) * e, a = L * k, x = (w - a) / 2, y = h - 14;
   const trazo = () => { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + a, y); for (let i = 0; i <= 10; i++) { ctx.moveTo(x + a * i / 10, y); ctx.lineTo(x + a * i / 10, y - (i % 5 ? 5 : 10)); } ctx.stroke(); };
@@ -118,7 +118,7 @@ function medidas(m, c, f) {
     if (o.t !== 'sonda') for (const q of P) { ctx.beginPath(); ctx.arc(...q, 4, 0, 7); ctx.fillStyle = '#ff8f70'; ctx.fill(); }
     const X = Math.max(...P.map(q => q[0])) + 10, Y = P.reduce((s, q) => s + q[1], 0) / P.length - 13;
     if (o.t === 'dist') rotulo(X, Y, [mm(c, dist(c, ...o.p))]);
-    if (o.t === 'cal') rotulo(X, Y, [o.mm ? `Referencia: ${fmt(o.mm, 2)} mm` : 'Referencia']);
+    if (o.t === 'cal') rotulo(X, Y, ['Referencia']);
     if (o.t === 'roi') rotulo(X, Y - 20, region(o, c, f));
     if (o.t === 'ang' && P.length === 4) { const g = i => Math.atan2((o.p[i + 1][1] - o.p[i][1]) * (c.sy || 1), (o.p[i + 1][0] - o.p[i][0]) * (c.sx || 1)); let a = Math.abs(g(0) - g(2)) * 180 / Math.PI % 180; if (a > 90) a = 180 - a; rotulo(X, Y, [fmt(a) + '°']); }
     else if (o.t === 'ang') rotulo(X, Y, ['Traza la segunda línea']);
@@ -188,7 +188,7 @@ $('herr').onclick = e => {
   if (HERR.some(x => x[0] === k)) { herr = k; toque = null; }
   else if (k === 'mpr') mpr ? cerrarMpr() : abrirMpr();
   else if (k === 'inv') v.inv = !v.inv; else if (k === 'rot') v.rot = (v.rot + (v.esp ? 270 : 90)) % 360; else if (k === 'esp') v.esp = !v.esp;
-  else if (k === 'borra') { if (corte().ms.length) { corte().ms.pop(); recalibrar(corte()); } else aviso('No hay medidas en esta imagen.'); }
+  else if (k === 'borra') { if (corte().ms.length) corte().ms.pop(); else aviso('No hay medidas en esta imagen.'); }
   else if (k === 'reini') Object.assign(v, { z: 1, x: 0, y: 0, rot: 0, esp: false }); else if (k === 'anon') { ocultar = !ocultar; rotularSeries(); } else if (k === 'desh') deshacer();
   botones(); pedir();
 };
@@ -208,7 +208,7 @@ cv.onpointerdown = e => {
   g = { t, p, v: { ...v }, i: S.i };
   if (['dist', 'ang', 'roi', 'cal'].includes(t)) {
     const radio = e.pointerType === 'mouse' ? 10 : 24; let mejor = radio;
-    for (const o of ms) o.p.forEach((x, i) => { const s = pt(m, ...x), d = Math.hypot(s[0] - p[0], s[1] - p[1]); if (d < mejor) { mejor = d; g.o = o; g.k = i; } });
+    if (t !== 'cal') for (const o of ms) o.p.forEach((x, i) => { const s = pt(m, ...x), d = Math.hypot(s[0] - p[0], s[1] - p[1]); if (d < mejor) { mejor = d; g.o = o; g.k = i; } });
     if (!g.o) { let o = t === 'ang' && ms.at(-1)?.t === 'ang' && ms.at(-1).p.length === 2 ? ms.at(-1) : null; if (o) o.p.push(q, [...q]); else ms.push(o = { t, p: [q, [...q]] }); g.o = o; g.k = o.p.length - 1; g.nueva = true; }
   }
   if (t === 'sonda') { toque = q; pedir(); }
@@ -219,19 +219,19 @@ cv.onpointermove = e => {
   const dx = p[0] - g.p[0], dy = p[1] - g.p[1];
   if (g.t === 'corte') { const i = lim(g.i + Math.round(dy / Math.max(3, Math.min(14, cv.clientHeight * .8 / S.cortes.length))), 0, S.cortes.length - 1); if (i !== S.i) ir(i); }
   else if (g.t === 'vent') { if (!S.color) ventana(dx, dy, g.v); } else if (g.t === 'mover') { S.v.x = g.v.x + dx; S.v.y = g.v.y + dy; }
-  else if (g.o) { g.o.p[g.k] = pt(matriz().inverse(), ...p); if (g.o.t === 'cal') recalibrar(corte()); } else if (g.t === 'sonda') toque = pt(matriz().inverse(), ...p);
+  else if (g.o) g.o.p[g.k] = pt(matriz().inverse(), ...p); else if (g.t === 'sonda') toque = pt(matriz().inverse(), ...p);
   pedir();
 };
-function pedirReferencia(c, o, anular) {
-  const quitar = x => { const i = c.ms.indexOf(x); if (i >= 0) c.ms.splice(i, 1); }, m = matriz(), [a, b] = o.p.map(p => pt(m, ...p)), D = $('dCal');
-  if (anular || Math.hypot(a[0] - b[0], a[1] - b[1]) < 6) return quitar(o);
-  const antes = referencia(c); $('fCal').value = antes ? String(antes.mm).replace('.', ',') : ''; $('eCal').hidden = true; D.returnValue = '';
-  D.onclose = () => { if (D.returnValue === 'ok') { if (antes) quitar(antes); o.mm = medidaCal(); if (S.foto) herr = 'dist'; } else quitar(o); recalibrar(c); botones(); pedir(); };
+function pedirReferencia(c, o, anular) { // la línea solo sirve para calibrar: se borra en cuanto se cierra el diálogo
+  const quitar = () => c.ms.splice(c.ms.indexOf(o), 1), m = matriz(), [a, b] = o.p.map(p => pt(m, ...p)), D = $('dCal');
+  if (anular || Math.hypot(a[0] - b[0], a[1] - b[1]) < 6) return quitar();
+  $('fCal').value = c.ref ? String(c.ref).replace('.', ',') : ''; $('eCal').hidden = true; $('bSinCal').hidden = !c.sx; D.returnValue = '';
+  D.onclose = () => { quitar(); const r = D.returnValue; if (r === 'ok') { calibrar(c, medidaCal(), Math.hypot(o.p[0][0] - o.p[1][0], o.p[0][1] - o.p[1][1])); if (S.foto) herr = 'dist'; } else if (r === 'quitar') calibrar(c, 0); botones(); pedir(); };
   D.showModal(); $('fCal').select();
 }
 const medidaCal = () => { const t = $('fCal').value.trim().replace(',', '.'); return /^\d*\.?\d+$/.test(t) && +t > 0 && +t <= 2000 ? +t : 0; };
 $('foCal').onsubmit = e => { e.preventDefault(); if (medidaCal()) $('dCal').close('ok'); else { $('eCal').hidden = false; $('fCal').focus(); } };
-$('bCal').onclick = () => $('dCal').close('');
+$('bCal').onclick = () => $('dCal').close(''); $('bSinCal').onclick = () => $('dCal').close('quitar');
 cv.onpointerup = cv.onpointercancel = e => {
   if (!ded.delete(e.pointerId)) return; if (ded.size) { return; }
   if (g?.nueva && g.o.t === 'cal') pedirReferencia(corte(), g.o, e.type === 'pointercancel');
@@ -565,12 +565,12 @@ async function abrir(lista, carpeta = false) {
   for (const [i, x] of fotos.entries()) {
     if (x.dentro && hayDicom) { mal++; continue; }
     await carga(`Abriendo imagen ${i + 1} de ${fotos.length}`, i / fotos.length);
-    try { cs.push(await DICOM.foto(x.b, x.name.split('/').pop(), x.tipo)); } catch (e) { mal++; err ||= `No se puede leer la imagen ${x.tipo}. Puede estar dañada.`; console.warn(x.name, e); }
+    try { const c = await DICOM.foto(x.b, x.name.split('/').pop(), x.tipo); c.clave = [x.name, x.b.size, x.b.lastModified].join('|'); if (escalas.has(c.clave)) calibrar(c, ...escalas.get(c.clave)); cs.push(c); } catch (e) { mal++; err ||= `No se puede leer la imagen ${x.tipo}. Puede estar dañada.`; console.warn(x.name, e); }
   }
   carga(null);
   if (!cs.length) return aviso(err || 'No se ha encontrado ninguna imagen DICOM ni JPG en lo que has abierto.');
   if (mpr) cerrarMpr(); cache.clear(); ocupado = 0; clave = ''; series = DICOM.agrupar(cs); pintarSeries(); abrirSerie([...series].sort((a, b) => b.cortes.length - a.cortes.length)[0]);
-  if (S.foto && !mal) aviso('Un JPG no trae escala. Pulsa Calibrar y traza una línea sobre algo de medida conocida, como una bola de calibración o un implante.');
+  if (S.foto && !mal) aviso(corte().sx ? 'Se mantiene la escala con la que calibraste esta imagen.' : 'Un JPG no trae escala. Pulsa Calibrar y traza una línea sobre algo de medida conocida, como una bola de calibración o un implante.');
   if (mal) aviso(mal === 1 ? 'Se ha omitido 1 archivo sin imagen legible.' : `Se han omitido ${mal} archivos sin imagen legible.`);
 }
 const rotularSeries = () => document.querySelectorAll('#series button span').forEach((t, i) => { const s = series[i]; t.textContent = rotuloSerie(s) + (s.cortes.length > 1 ? ` (${s.cortes.length})` : ''); });

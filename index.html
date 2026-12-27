@@ -26,7 +26,7 @@ h1{font-size:18px;font-weight:600;margin:0;flex:1;white-space:nowrap}h1 small{fo
 .sec{background:var(--placa2)}
 @media(max-width:760px){.ancho{display:none}}
 </style>
-<header><h1>Visor DICOM <small id="ver">v1.1.0</small></h1>
+<header><h1>Visor DICOM <small id="ver">v1.2.0</small></h1>
 <button id="bEtq" class="sec">Etiquetas</button>
 <button id="bCarp" class="sec ancho">Abrir carpeta</button>
 <button id="bAbrir" class="pri">Abrir</button>
@@ -120,12 +120,12 @@ dialog p{margin:0;padding:0 16px 10px;font-size:14px;color:var(--sub)}
 <style>
 #dCal{height:fit-content;width:min(420px,calc(100% - 24px))}#dCal form{display:grid}#dCal .top{padding:16px 16px 8px}#dCal label{padding:0 16px 6px;font-size:15px}
 #fCal{margin:0 16px 10px;height:44px;border:0;border-radius:8px;background:var(--placa2);padding:0 12px}#eCal{color:var(--marca)}
-#dCal .bot{display:flex;justify-content:flex-end;gap:8px;padding:4px 16px 16px}
+#bSinCal{padding:0;margin-right:auto;white-space:nowrap}#dCal .bot{display:flex;justify-content:flex-end;gap:8px;padding:4px 16px 16px}
 </style>
 <dialog id="dCal" aria-labelledby="tCal"><form id="foCal" novalidate><div class="top"><h2 id="tCal">Calibrar la imagen</h2></div>
 <p>La escala solo vale para lo que estaba a la misma altura que la referencia. Si la imagen reúne varias proyecciones, cada una puede tener su propia escala: calibra la que vayas a medir.</p>
 <label for="fCal">Medida real de la línea, en milímetros</label><input id="fCal" type="text" inputmode="decimal" autocomplete="off" aria-describedby="eCal"><p id="eCal" role="alert" hidden>Escribe un número mayor que 0 y de hasta 2000.</p>
-<div class="bot"><button type="button" id="bCal" class="sec">Cancelar</button><button class="pri">Aplicar</button></div></form></dialog>
+<div class="bot"><button type="button" id="bSinCal">Quitar escala</button><button type="button" id="bCal" class="sec">Cancelar</button><button class="pri">Aplicar</button></div></form></dialog>
 <!-- Al publicar, sube la versión aquí y en la cabecera: el ?v= evita que el navegador use archivos antiguos guardados. -->
-<script src="dicom.js?v=1.1.0"></script><script src="maniqui.js?v=1.1.0"></script><script src="cadera.js?v=1.1.0"></script><script src="piezas.js?v=1.1.0"></script><script src="tresd.js?v=1.1.0"></script><script src="app.js?v=1.1.0"></script>
+<script src="dicom.js?v=1.2.0"></script><script src="maniqui.js?v=1.2.0"></script><script src="cadera.js?v=1.2.0"></script><script src="piezas.js?v=1.2.0"></script><script src="tresd.js?v=1.2.0"></script><script src="app.js?v=1.2.0"></script>
 </body></html>

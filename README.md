@@ -47,7 +47,9 @@ Se abren como los DICOM, con **Abrir** o arrastrándolas, y se muestran en grise
 1. Pulsa **Calibrar** y traza una línea sobre algo de medida conocida: el diámetro de una bola de calibración o de la cabeza de una prótesis, por ejemplo.
 2. Escribe su medida real en milímetros.
 
-Aparece entonces una regla sobre la imagen y las medidas pasan a milímetros. Los extremos de la línea se pueden arrastrar para afinar, y al borrarla la imagen vuelve a quedar sin calibrar. La escala solo es válida para lo que estaba a la misma altura que la referencia. Hay una sola escala por imagen: si reúne varias proyecciones, hay que calibrar de nuevo al pasar de una a otra. La calibración no se guarda al cerrar la página.
+La línea se borra, aparece una regla sobre la imagen y las medidas pasan a milímetros. La escala de cada imagen se mantiene mientras la página siga abierta, aunque se cambie de imagen o se vuelva a abrir el mismo archivo; al cerrarla o recargarla se pierde.
+
+Para corregirla, traza otra línea con **Calibrar**. En ese mismo diálogo está **Quitar escala**. Solo es válida para lo que estaba a la misma altura que la referencia, y hay una por imagen: si reúne varias proyecciones, hay que calibrar de nuevo al pasar de una a otra.
 
 Si se abre una carpeta o un ZIP que contiene DICOM, sus JPG y PNG se omiten, porque suelen ser logotipos o miniaturas.
 
