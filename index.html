@@ -20,16 +20,19 @@ button:disabled{opacity:.4}
 </style></head><body>
 <div id="app">
 <style>
-header{grid-area:cab;display:flex;align-items:center;gap:6px;padding:4px 8px 4px 16px}
-h1{font-size:18px;font-weight:600;margin:0;flex:1;white-space:nowrap}h1 small{font-size:13px;font-weight:400;color:var(--sub)}
+header{grid-area:cab;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px;padding:4px 8px 4px 16px}
+header .botones{display:flex;align-items:center;gap:6px;grid-column:2}
+h1{font-size:18px;font-weight:600;margin:0;white-space:nowrap}h1 small{font-size:13px;font-weight:400;color:var(--sub)}
 .pri{background:var(--luz);color:#10222b;font-weight:600}
 .sec{background:var(--placa2)}
 @media(max-width:760px){.ancho{display:none}}
 </style>
 <header><h1>Visor DICOM <small id="ver">v1.1.0</small></h1>
+<div class="botones">
 <button id="bEtq" class="sec">Etiquetas</button>
 <button id="bCarp" class="sec ancho">Abrir carpeta</button>
 <button id="bAbrir" class="pri">Abrir</button>
+</div>
 <input id="fArch" type="file" multiple hidden><input id="fCarp" type="file" webkitdirectory hidden></header>
 <style>
 #series{grid-area:ser;padding:2px 12px 8px;gap:8px}
