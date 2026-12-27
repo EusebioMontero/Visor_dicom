@@ -191,10 +191,15 @@ def cambia(sel, hacer, que):
 
 
 def raton(el, desde, hasta, boton=0):
-    a = ActionChains(d, duration=60); q = a.w3c_actions.pointer_action
-    q.move_to(el, *desde); q.pointer_down(button=boton)
-    for i in range(1, 6): q.move_to(el, *[round(desde[k] + (hasta[k] - desde[k]) * i / 5) for k in (0, 1)])
-    q.pointer_up(button=boton); a.perform()
+    pulsados = "return Object.entries(window.eventos).reduce((s,[k,n])=>s+(k.startsWith('pointerdown')?n:0),0)"
+    for _ in range(4):  # Safari descarta el ratón de WebDriver si su ventana aún no tiene el foco: se repite solo si a la página no le ha llegado nada
+        n = js(pulsados); a = ActionChains(d, duration=60); q = a.w3c_actions.pointer_action
+        q.move_to(el, *desde); q.pointer_down(button=boton)
+        for i in range(1, 6): q.move_to(el, *[round(desde[k] + (hasta[k] - desde[k]) * i / 5) for k in (0, 1)])
+        q.pointer_up(button=boton); a.perform()
+        if js(pulsados) > n: return
+        print('el ratón no ha llegado a la página: se repite', flush=True); time.sleep(.5)
+    raise AssertionError('el ratón no llega a la página: la ventana no tiene el foco')
 
 
 def pulsar(sel): d.find_element(By.CSS_SELECTOR, sel).click(); time.sleep(.2)
@@ -216,13 +221,6 @@ srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Servid
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 d = arrancar(); cap = d.capabilities; version = f"{cap['browserName']} {cap['browserVersion']} ({cap.get('platformName')})"; print(version)
 d.get(f'http://127.0.0.1:{srv.server_port}/control'); PUEDE = js(CONTROL); print('el ordenador dibuja:', PUEDE)
-# Safari descarta el botón izquierdo de WebDriver mientras su ventana no tiene el foco, y se lo da el derecho: se pulsa antes de abrir el visor
-js("window.clics=0;addEventListener('pointerdown',e=>clics+=e.button===0);addEventListener('contextmenu',e=>e.preventDefault())")
-for _ in range(15):
-    ActionChains(d).context_click(d.find_element(By.TAG_NAME, 'body')).pause(.2).click().perform()
-    if js('return clics>0&&document.hasFocus()'): break
-    time.sleep(.3)
-else: print('la ventana sigue sin foco', flush=True)
 try:
     @prueba('Arranque con la cadera de ejemplo en 3D')
     def _():
