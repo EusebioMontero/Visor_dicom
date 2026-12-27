@@ -99,7 +99,8 @@ def prueba(nombre):
         except Exception as e: detalle, ok = f'{type(e).__name__}: {str(e).splitlines()[0] if str(e) else ""}', False; traceback.print_exc()
         try: err = d.execute_script('const e=window.errores||[];window.errores=[];return e')
         except Exception as e: err = [str(e)]
-        if err and not (ok is None and all('WebGL' in x for x in err)): ok = False
+        if not PUEDE['d3']: err = [x for x in err if x != 'aviso: null']  # el que deja el visor al no haber WebGL
+        if err: ok = False
         resultados.append({'prueba': nombre, 'ok': ok, 'detalle': detalle, 'errores': err})
         print({True: 'OK   ', None: 'OMITIDA'}.get(ok, 'FALLO'), nombre, '|', detalle, '|', err or '', f'({time.time() - t:.1f} s)', flush=True)
         try: (SALIDA / f'{len(resultados):02d}.png').write_bytes(d.get_screenshot_as_png())
@@ -131,7 +132,7 @@ def esperar(cond, seg=60, que=''):
 
 # Huella de lo que se ve en un canvas. El 3D se lee de WebGL, que conserva el búfer
 HUELLA = """const c=typeof arguments[0]==='string'?document.querySelector(arguments[0]):arguments[0];let p,w=c.width,h=c.height;
-if(c.className==='gl'){const g=c.getContext('webgl2');w=g.drawingBufferWidth;h=g.drawingBufferHeight;p=new Uint8Array(w*h*4);g.readPixels(0,0,w,h,g.RGBA,g.UNSIGNED_BYTE,p)}
+if(c.className==='gl'){const g=c.getContext('webgl2');if(g.isContextLost())throw new Error('contexto WebGL perdido');w=g.drawingBufferWidth;h=g.drawingBufferHeight;p=new Uint8Array(w*h*4);g.readPixels(0,0,w,h,g.RGBA,g.UNSIGNED_BYTE,p)}
 else p=c.getContext('2d').getImageData(0,0,w,h).data;
 let k=0,n=0;for(let i=0;i<p.length;i+=4){const v=p[i]+p[i+1]+p[i+2];if(v>150)n++;k=(k*31+v)|0}return [k,Math.round(n/w/h*100)]"""
 CONTROL = """const o={};try{const c=document.createElement('canvas');c.width=c.height=300;document.body.append(c);const x=c.getContext('2d');x.fillStyle='#f80';x.fillRect(0,0,300,300);o.d2=x.getImageData(9,9,1,1).data[0]===255}catch(e){o.d2=false}
@@ -219,6 +220,12 @@ try:
         con_3d(); z = js('return visor.mpr.p[3].cam.z'); ActionChains(d).scroll_from_origin(webdriver.common.action_chains.ScrollOrigin.from_element(P3()), 0, -200).perform(); time.sleep(.4)
         y = js('return visor.mpr.p[3].cam.z'); assert y > z, f'zoom {z} -> {y}'
 
+    @prueba('3D: recuperarse si el navegador pierde el contexto gráfico')
+    def _():
+        con_3d(); a = huella('canvas.gl')
+        ajs("const g=document.querySelector('canvas.gl').getContext('webgl2'),x=g.getExtension('WEBGL_lose_context'),t=ms=>new Promise(r=>setTimeout(r,ms));x.loseContext();await t(300);x.restoreContext();await t(1500)")
+        b = huella('canvas.gl'); assert abs(a[1] - b[1]) <= 1, f'{a} -> {b}'
+
     @prueba('Fracturas: reducir y colocar un tornillo')
     def _():
         pulsar('#e-reduce'); assert 'Reducida' in texto('eEst'), texto('eEst')
@@ -226,7 +233,7 @@ try:
 
     @prueba('Fracturas: arrastrar una pieza hasta el hueso')
     def _():
-        js("[...document.querySelectorAll('#pres .ver')].find(b=>b.textContent==='Frente').click()"); b, c = d.find_element(By.ID, 'z-cor'), P3(); n = js('return visor.S.piezas.length')
+        con_3d(); js("[...document.querySelectorAll('#pres .ver')].find(b=>b.textContent==='Frente').click()"); b, c = d.find_element(By.ID, 'z-cor'), P3(); n = js('return visor.S.piezas.length')
         r = js('const a=arguments[0].getBoundingClientRect(),b=arguments[1].getBoundingClientRect();return [b.x+b.width*.5-a.x-a.width/2,b.y+b.height*.35-a.y-a.height/2]', b, c)
         raton(b, (0, 0), r); time.sleep(.3); m = js('return visor.S.piezas.length'); assert m == n + 1, f'{n} piezas -> {m}'
         assert js('return document.getElementById("fant").hidden'); return texto('eEst')

@@ -20,7 +20,7 @@ jobs:
     runs-on: ${{ matrix.so }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: python3 -m venv /tmp/v && /tmp/v/bin/pip install -q selenium pydicom==3.0.2
       - if: matrix.nav == 'safari'
         run: sudo safaridriver --enable
@@ -29,7 +29,7 @@ jobs:
           URL_PUBLICADA: https://eusebiomontero.github.io/Visor_dicom/
           TAC_REAL: 1
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: resultado-${{ matrix.nav }}-${{ matrix.so }}
           path: resultado-*

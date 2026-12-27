@@ -305,6 +305,10 @@ async function abrirMpr() {
   mpr.p.push({ t: '3D', tres: true, l: ['', '', '', ''] });
   $('tres').replaceChildren(...mpr.p.map((p, i) => panel(p, i)));
   const q = mpr.p[3]; q.v3 = VISTA3D(q.gl);
+  // El navegador puede quitar la tarjeta gráfica (reposo, fallo del proceso gráfico): sin esto el 3D se quedaría en negro.
+  const vigente = () => mpr?.p[3] === q;
+  q.gl.addEventListener('webglcontextlost', e => { if (vigente()) e.preventDefault(); });
+  q.gl.addEventListener('webglcontextrestored', () => { if (!vigente()) return; const v = VISTA3D(q.gl); if (!v) return; v.volumen(V, s.etiq); q.v3 = v; q.key = ''; pedir(); });
   if (q.v3) { try { q.v3.volumen(V, s.etiq); } catch (e) { q.v3 = null; } }
   if (!q.v3) { q.div.remove(); mpr.p.pop(); mpr.pr = 0; aviso('Este navegador no permite la vista 3D. Se muestran solo los tres planos.'); } else verDesde(0);
   if (herr !== 'vent') herr = 'corte'; $('uno').hidden = true; $('tres').hidden = false; $('app').classList.add('en3d');
