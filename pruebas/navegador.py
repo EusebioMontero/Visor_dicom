@@ -52,6 +52,8 @@ SUELTOS = {}
 FOTOS = {'/foto.png': png, '/foto.jpg': jpg, '/girada.jpg': lambda: jpg(True)}
 ESPIA = b"""<script>window.errores=[];addEventListener('error',e=>errores.push(e.message||'recurso: '+(e.target.src||e.target.href)),true);
 addEventListener('unhandledrejection',e=>errores.push('promesa: '+(e.reason&&e.reason.message||e.reason)));
+window.eventos={};window.cuadros=0;(function r(){cuadros++;requestAnimationFrame(r)})();
+for(const t of ['pointerdown','pointermove','pointerup','pointercancel','webglcontextlost','webglcontextrestored'])addEventListener(t,e=>{const k=t+' '+(e.target.id||e.target.className||e.target.tagName);eventos[k]=(eventos[k]||0)+1},true);
 {const w=console.warn;console.warn=(...a)=>{errores.push('aviso: '+a.map(x=>x&&x.message||x).join(' '));w(...a)}}</script>"""
 
 
@@ -145,6 +147,11 @@ CONTROL = """const o={};try{const c=document.createElement('canvas');c.width=c.h
 const g=document.createElement('canvas').getContext('webgl2');o.d3=!!g&&!g.isContextLost();return o"""
 
 
+# Para entender un fallo: si llegaron los eventos del ratón, si cambió la cámara y en qué estado está el dibujo
+ESTADO = """const q=window.visor&&visor.mpr&&visor.mpr.p[3],g=q&&q.gl.getContext('webgl2');return {eventos:window.eventos,foco:document.hasFocus(),visible:document.visibilityState,cuadros:window.cuadros,
+camara:q&&[...q.cam.R,...q.cam.pan,q.cam.z].map(x=>+x.toFixed(3)),perdido:g&&g.isContextLost(),error:g&&g.getError(),ventana:[innerWidth,innerHeight]}"""
+
+
 class Omitida(Exception): pass
 
 
@@ -165,7 +172,7 @@ def se_ve(sel, minimo=3):
 def cambia(sel, hacer, que):
     a = huella(sel); hacer(); b = huella(sel)
     if a is None: raise Omitida('este ordenador no pinta canvas 2D en Safari')
-    assert a[0] != b[0], 'no cambia nada al ' + que
+    assert a[0] != b[0], f'no cambia nada al {que}: {a}, ' + json.dumps(js(ESTADO))
     return b
 
 
