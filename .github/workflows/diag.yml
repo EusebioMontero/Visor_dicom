@@ -1,0 +1,14 @@
+name: diag
+on: { push: { paths: ['.diag/**'] } }
+permissions: { contents: read }
+jobs:
+  d:
+    name: ${{ matrix.so }}
+    strategy: { fail-fast: false, matrix: { so: [macos-15, macos-26] } }
+    runs-on: ${{ matrix.so }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m venv /tmp/v && /tmp/v/bin/pip install -q selenium pydicom==3.0.2
+      - run: sudo safaridriver --enable
+      - run: /tmp/v/bin/python .diag/d.py
