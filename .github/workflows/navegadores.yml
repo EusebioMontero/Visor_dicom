@@ -1,0 +1,33 @@
+name: Navegadores en macOS
+on:
+  push:
+    paths: ['*.html', '*.js', 'cadera.png', 'pruebas/**', '.github/workflows/navegadores.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probar:
+    name: ${{ matrix.nav }} en ${{ matrix.so }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nav: safari, so: macos-15 }
+          - { nav: safari, so: macos-26 }
+          - { nav: chrome, so: macos-26 }
+          - { nav: firefox, so: macos-26 }
+    runs-on: ${{ matrix.so }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m venv /tmp/v && /tmp/v/bin/pip install -q selenium pydicom==3.0.2
+      - if: matrix.nav == 'safari'
+        run: sudo safaridriver --enable
+      - run: /tmp/v/bin/python pruebas/navegador.py ${{ matrix.nav }}
+        env:
+          URL_PUBLICADA: https://eusebiomontero.github.io/Visor_dicom/
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultado-${{ matrix.nav }}-${{ matrix.so }}
+          path: resultado-*

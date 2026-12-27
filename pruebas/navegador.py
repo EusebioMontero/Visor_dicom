@@ -1,0 +1,276 @@
+"""Prueba el visor en un navegador real, manejado con WebDriver.
+
+    pip install selenium pydicom
+    python3 pruebas/navegador.py safari        (o chrome, firefox; en macOS, antes: sudo safaridriver --enable)
+
+Los DICOM de prueba son los que trae pydicom: no se guarda ninguno en el repositorio.
+Deja las capturas y resultado.json en la carpeta «resultado-<navegador>».
+"""
+import functools, http.server, json, os, pathlib, sys, threading, time, traceback, zipfile
+
+import pydicom.data
+from selenium import webdriver
+from selenium.webdriver.common.action_chains import ActionChains
+from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
+
+RAIZ = pathlib.Path(__file__).resolve().parent.parent
+MUESTRAS = pathlib.Path(pydicom.data.__file__).parent / 'test_files'
+NAV = sys.argv[1] if len(sys.argv) > 1 else 'safari'
+SALIDA = pathlib.Path(f'resultado-{NAV}').resolve()
+
+# Una muestra por formato de los que lista el README, y variantes de color
+FORMATOS = {
+    'sin comprimir (implícita)': 'MR_small_implicit.dcm', 'sin comprimir (explícita)': 'CT_small.dcm', 'big endian': 'MR_small_bigendian.dcm',
+    'deflate': 'image_dfl.dcm', 'RLE': 'MR_small_RLE.dcm', 'JPEG 8 bits color': 'SC_rgb_jpeg_dcmtk.dcm', 'JPEG 12 bits': 'JPGExtended.dcm',
+    'JPEG sin pérdida': 'SC_rgb_jpeg_gdcm.dcm', 'JPEG-LS': 'MR_small_jpeg_ls_lossless.dcm', 'JPEG 2000 sin pérdida': 'MR_small_jp2klossless.dcm',
+    'JPEG 2000': 'JPEG2000.dcm', 'paleta de color': 'examples_palette.dcm', 'color RGB': 'examples_rgb_color.dcm', 'color YBR': 'examples_ybr_color.dcm',
+}
+# Estas cinco guardan la misma resonancia, sin pérdida: los píxeles tienen que coincidir
+IGUALES = ['sin comprimir (implícita)', 'big endian', 'RLE', 'JPEG-LS', 'JPEG 2000 sin pérdida']
+
+ESPIA = b"""<script>window.errores=[];addEventListener('error',e=>errores.push(e.message||'recurso: '+(e.target.src||e.target.href)),true);
+addEventListener('unhandledrejection',e=>errores.push('promesa: '+(e.reason&&e.reason.message||e.reason)));
+{const w=console.warn;console.warn=(...a)=>{errores.push('aviso: '+a.map(x=>x&&x.message||x).join(' '));w(...a)}}</script>"""
+
+
+class Servidor(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+
+    def do_GET(self):
+        ruta = self.path.split('?')[0]
+        if ruta == '/':
+            datos, tipo = (RAIZ / 'index.html').read_bytes().replace(b'<meta charset="utf-8">', b'<meta charset="utf-8">' + ESPIA, 1), 'text/html; charset=utf-8'
+        elif ruta.startswith('/muestras/'):
+            datos, tipo = (MUESTRAS / os.path.basename(ruta)).read_bytes(), 'application/octet-stream'
+        else:
+            return super().do_GET()
+        self.send_response(200); self.send_header('Content-Type', tipo); self.send_header('Content-Length', str(len(datos))); self.end_headers(); self.wfile.write(datos)
+
+
+def arrancar():
+    if NAV == 'safari': d = webdriver.Safari()
+    elif NAV == 'firefox': d = webdriver.Firefox()
+    else:
+        o = webdriver.ChromeOptions()
+        if os.environ.get('CHROME_BIN'): o.binary_location = os.environ['CHROME_BIN']
+        for a in filter(None, os.environ.get('CHROME_ARGS', '').split()): o.add_argument(a)
+        d = webdriver.Chrome(options=o)
+    d.set_script_timeout(120); d.set_window_size(1280, 860)
+    return d
+
+
+resultados = []
+
+
+def prueba(nombre):
+    def deco(f):
+        t = time.time()
+        try: detalle, ok = f() or '', True
+        except Exception as e: detalle, ok = f'{type(e).__name__}: {str(e).splitlines()[0] if str(e) else ""}', False; traceback.print_exc()
+        try: err = d.execute_script('const e=window.errores||[];window.errores=[];return e')
+        except Exception as e: err = [str(e)]
+        if err: ok = False
+        resultados.append({'prueba': nombre, 'ok': ok, 'detalle': detalle, 'errores': err})
+        print('OK   ' if ok else 'FALLO', nombre, '|', detalle, '|', err or '', f'({time.time() - t:.1f} s)', flush=True)
+        try: (SALIDA / f'{len(resultados):02d}.png').write_bytes(d.get_screenshot_as_png())
+        except Exception as e: print('sin captura:', e)
+        return f
+    return deco
+
+
+def js(s, *a): return d.execute_script(s, *a)
+
+
+def ajs(s, *a):
+    r = d.execute_async_script('const fin=arguments[arguments.length-1],a=arguments;(async()=>{' + s + '})().then(v=>fin({v}),e=>fin({e:String(e&&e.message||e)}))', *a)
+    if 'e' in r: raise AssertionError(r['e'])
+    return r.get('v')
+
+
+def esperar(cond, seg=60, que=''):
+    fin = time.time() + seg
+    while time.time() < fin:
+        if js('return !!(' + cond + ')'): return
+        time.sleep(.1)
+    raise AssertionError('no llega: ' + (que or cond))
+
+
+# Huella de lo que se ve en un canvas; en el 3D el contexto conserva el búfer, así que se puede copiar
+HUELLA = """const c=typeof arguments[0]==='string'?document.querySelector(arguments[0]):arguments[0],t=document.createElement('canvas');t.width=200;t.height=150;const x=t.getContext('2d');x.drawImage(c,0,0,200,150);
+const p=x.getImageData(0,0,200,150).data;let h=0,n=0;for(let i=0;i<p.length;i+=4){const v=p[i]+p[i+1]+p[i+2];if(v>60)n++;h=(h*31+v)|0}return [h,Math.round(n/300)]"""
+
+
+def huella(sel): time.sleep(.5); return js(HUELLA, sel)
+
+
+def cambia(sel, hacer, que):
+    a = huella(sel); hacer(); b = huella(sel)
+    assert a[0] != b[0], 'no cambia nada al ' + que
+    return b
+
+
+def raton(el, desde, hasta, boton=0):
+    a = ActionChains(d, duration=60); q = a.w3c_actions.pointer_action
+    q.move_to(el, *desde); q.pointer_down(button=boton)
+    for i in range(1, 6): q.move_to(el, *[round(desde[k] + (hasta[k] - desde[k]) * i / 5) for k in (0, 1)])
+    q.pointer_up(button=boton); a.perform()
+
+
+def pulsar(sel): d.find_element(By.CSS_SELECTOR, sel).click(); time.sleep(.2)
+
+
+def texto(i): return js('return document.getElementById(arguments[0]).textContent', i)
+
+
+def abrir_por_entrada(rutas):
+    e = d.find_element(By.ID, 'fArch'); js('arguments[0].hidden=false', e)
+    e.send_keys('\n'.join(map(str, rutas))); js('arguments[0].hidden=true', e)
+
+
+SALIDA.mkdir(exist_ok=True)
+srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Servidor, directory=str(RAIZ)))
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+d = arrancar(); cap = d.capabilities; version = f"{cap['browserName']} {cap['browserVersion']} ({cap.get('platformName')})"; print(version)
+try:
+    @prueba('Arranque con la cadera de ejemplo en 3D')
+    def _():
+        d.get(f'http://127.0.0.1:{srv.server_port}/')
+        esperar('window.visor&&visor.mpr&&document.getElementById("carga").hidden', 90)
+        esperar('visor.series.length===3', 60)
+        n = js('return visor.mpr.p.length'); assert n == 4, f'solo hay {n} paneles: sin vista 3D'
+        for i in range(3): assert huella(js('return visor.mpr.p[arguments[0]].cv', i))[1] > 3, f'panel {i} vacío'
+        assert huella('canvas.gl')[1] > 5, 'el 3D está vacío'
+        return js("const g=document.createElement('canvas').getContext('webgl2'),e=g.getExtension('WEBGL_debug_renderer_info');return g.getParameter(e?e.UNMASKED_RENDERER_WEBGL:g.RENDERER)")
+
+    @prueba('Valores exactos de la cadera')
+    def _():
+        h = js("const v=visor.series[0].vol.d;let h=0;for(let i=0;i<v.length;i++)h=(h*31+v[i])|0;return h")
+        assert h == -1144309903, f'huella {h}'
+        return str(h)
+
+    P3 = lambda: js('return visor.mpr.p[3].cv')
+
+    @prueba('3D: girar con el ratón')
+    def _(): cambia('canvas.gl', lambda: raton(P3(), (-200, 60), (-60, 100)), 'arrastrar')
+
+    @prueba('3D: mover con el botón derecho')
+    def _(): cambia('canvas.gl', lambda: raton(P3(), (-200, 60), (-150, 90), 2), 'arrastrar')
+
+    @prueba('3D: zoom con la rueda')
+    def _():
+        z = js('return visor.mpr.p[3].cam.z'); ActionChains(d).scroll_from_origin(webdriver.common.action_chains.ScrollOrigin.from_element(P3()), 0, -200).perform(); time.sleep(.4)
+        y = js('return visor.mpr.p[3].cam.z'); assert y > z, f'zoom {z} -> {y}'
+
+    @prueba('Fracturas: reducir y colocar un tornillo')
+    def _():
+        pulsar('#e-reduce'); assert 'Reducida' in texto('eEst'), texto('eEst')
+        pulsar('#z-can'); assert js('return visor.S.piezas.length') == 1; return texto('eTxt') + ': ' + texto('eEst')
+
+    @prueba('Fracturas: arrastrar una pieza hasta el hueso')
+    def _():
+        js("[...document.querySelectorAll('#pres .ver')].find(b=>b.textContent==='Frente').click()"); b, c = d.find_element(By.ID, 'z-cor'), P3(); n = js('return visor.S.piezas.length')
+        r = js('const a=arguments[0].getBoundingClientRect(),b=arguments[1].getBoundingClientRect();return [b.x+b.width*.5-a.x-a.width/2,b.y+b.height*.35-a.y-a.height/2]', b, c)
+        raton(b, (0, 0), r); time.sleep(.3); m = js('return visor.S.piezas.length'); assert m == n + 1, f'{n} piezas -> {m}'
+        assert js('return document.getElementById("fant").hidden'); return texto('eEst')
+
+    @prueba('Prótesis: cotilo, vástago y movilidad')
+    def _():
+        pulsar('#q-pr'); assert js('return visor.S.piezas.length') == 2; pulsar('#z-mov'); t = texto('eEst'); assert 'Flexión' in t, t; return t
+
+    @prueba('Ventana de material')
+    def _():
+        pulsar('#q-mat'); assert js('return dMat.open'); t = texto('lMat'); pulsar('#bMat'); assert not js('return dMat.open'); return t.replace('\n', ', ')
+
+    @prueba('Ampliar un plano')
+    def _(): js('visor.mpr.p[0].amp.click()'); time.sleep(.3); assert js('return visor.mpr.pr') == 0; js('visor.mpr.p[3].amp.click()')
+
+    @prueba('Salir y volver a entrar en 3D')
+    def _():
+        for _ in range(4): pulsar('#q-sal'); assert huella('#cv')[1] > 3; pulsar('#h-mpr'); esperar('visor.mpr'); assert js('return visor.mpr.p.length') == 4; assert huella('canvas.gl')[1] > 5
+        pulsar('#q-sal')
+
+    CV = d.find_element(By.ID, 'cv')
+
+    @prueba('Cortes: rueda, flechas y barra')
+    def _():
+        i = js('return visor.S.i'); ActionChains(d).scroll_from_origin(webdriver.common.action_chains.ScrollOrigin.from_element(CV), 0, 120).perform(); time.sleep(.3)
+        j = js('return visor.S.i'); assert j > i, f'rueda: {i} -> {j}'
+        ActionChains(d).send_keys(Keys.ARROW_DOWN).perform(); time.sleep(.3); k = js('return visor.S.i'); assert k == j + 1, f'flecha: {j} -> {k}'
+        r = d.find_element(By.ID, 'rCorte'); raton(r, (0, 0), (150, 0)); time.sleep(.3); m = js('return visor.S.i'); assert m > k, f'barra: {k} -> {m}'
+        return texto('oCorte')
+
+    @prueba('Ventana con el botón derecho')
+    def _(): a = texto('tII'); raton(CV, (0, 0), (90, 40), 2); time.sleep(.3); b = texto('tII'); assert a != b; return b.replace('\n', ', ')
+
+    @prueba('Mover con el botón central')
+    def _(): raton(CV, (0, 0), (40, 30), 1); v = js('return [visor.S.v.x,visor.S.v.y]'); assert v[0] > 20, str(v)
+
+    @prueba('Medir una distancia')
+    def _():
+        pulsar('#h-reini'); pulsar('#h-dist'); cambia('#cv', lambda: raton(CV, (-100, 0), (100, 40)), 'medir')
+        p = js('return visor.S.cortes[visor.S.i].ms[0].p'); assert abs(p[1][0] - p[0][0]) > 10; pulsar('#h-corte')
+
+    @prueba('Reproducir')
+    def _(): i = js('return visor.S.i'); pulsar('#bCine'); time.sleep(1); pulsar('#bCine'); j = js('return visor.S.i'); assert i != j; return f'{(j - i) % 214} cortes en 1 s'
+
+    @prueba('Zoom con Ctrl + rueda')
+    def _():
+        z = js('return visor.S.v.z'); js("arguments[0].dispatchEvent(new WheelEvent('wheel',{deltaY:-50,ctrlKey:true,clientX:600,clientY:400,bubbles:true,cancelable:true}))", CV); assert js('return visor.S.v.z') > z
+
+    if js("return 'GestureEvent' in window"):
+        @prueba('Pellizco del panel táctil (evento simulado)')
+        def _():
+            f = "const e=(t,s)=>{const x=new Event(t,{bubbles:true,cancelable:true});Object.assign(x,{scale:s,clientX:600,clientY:400});return !arguments[0].dispatchEvent(x)};const r=e('gesturestart',1);e('gesturechange',1.5);e('gestureend',1.5);return r"
+            pulsar('#h-reini'); z = js('return visor.S.v.z'); paro = js(f, CV); y = js('return visor.S.v.z')
+            assert paro, 'Safari ampliaría la página entera'; assert y > z * 1.4, f'zoom {z} -> {y}'; pulsar('#h-reini')
+
+    huellas = {}
+    for nombre, fich in FORMATOS.items():
+        @prueba('Formato: ' + nombre)
+        def _():
+            r = ajs("""const b=await (await fetch('/muestras/'+a[0])).blob(),i=await DICOM.leer(b),c=DICOM.cortes(i,a[0])[0],r=await DICOM.decodificar(c),x=r.datos||r.rgba;
+              let h=0,s=0,m=Infinity,M=-Infinity;for(const v of x){h=(h*31+v)|0;s+=v;if(v<m)m=v;if(v>M)M=v}return {h,n:x.length,media:+(s/x.length).toFixed(2),m,M,w:r.w,alto:r.h}""", fich)
+            assert r['M'] > r['m'], 'imagen plana'; huellas[nombre] = r['h']; return json.dumps(r)
+
+    @prueba('Mismos píxeles en los formatos sin pérdida')
+    def _(): v = {n: huellas.get(n) for n in IGUALES}; assert len(set(v.values())) == 1, str(v)
+
+    @prueba('Abrir archivos con el botón')
+    def _():
+        abrir_por_entrada([MUESTRAS / 'CT_small.dcm', MUESTRAS / 'MR_small.dcm']); esperar('visor.series.length===2&&visor.S.actual', 30); assert huella('#cv')[1] > 3
+        return ', '.join(js('return visor.series.map(s=>s.mod+" "+s.desc)'))
+
+    @prueba('Abrir un ZIP')
+    def _():
+        z = SALIDA / 'estudio.zip'
+        with zipfile.ZipFile(z, 'w', zipfile.ZIP_DEFLATED) as f:
+            for n in ('CT_small.dcm', 'MR_small_RLE.dcm', 'MR_small_jpeg_ls_lossless.dcm'): f.write(MUESTRAS / n, 'DICOM/' + n)
+        js('visor.series[0].marca=1'); abrir_por_entrada([z]); esperar('!visor.series[0].marca&&visor.S.actual', 30); assert huella('#cv')[1] > 3; z.unlink(); return js('return visor.series.length+" series"')
+
+    @prueba('Etiquetas y buscador')
+    def _():
+        pulsar('#bEtq'); assert js('return dEtq.open'); n = js('return lEtq.children.length'); d.find_element(By.ID, 'fEtq').send_keys('modalidad'); time.sleep(.3)
+        m = js('return lEtq.children.length'); assert 0 < m < n, f'{n} -> {m}'; pulsar('#bCerrar'); return f'{n} etiquetas, {m} al buscar'
+
+    @prueba('Soltar archivos arrastrados (evento simulado)')
+    def _():
+        ajs("""const f=new File([await (await fetch('/muestras/CT_small.dcm')).blob()],'CT_small.dcm'),t=new DataTransfer();t.items.add(f);visor.series[0].marca=1;
+          const e=n=>document.body.dispatchEvent(new DragEvent(n,{dataTransfer:t,bubbles:true,cancelable:true}));e('dragenter');e('dragover');e('drop')""")
+        esperar('!visor.series[0].marca&&visor.S.actual', 20)
+
+    if os.environ.get('URL_PUBLICADA'):
+        @prueba('Página publicada')
+        def _():
+            d.get(os.environ['URL_PUBLICADA']); esperar('window.visor&&visor.mpr&&document.getElementById("carga").hidden', 90); assert js('return visor.mpr.p.length') == 4; assert huella('canvas.gl')[1] > 5
+            return d.current_url
+finally:
+    d.quit()
+
+mal = [r for r in resultados if not r['ok']]
+(SALIDA / 'resultado.json').write_text(json.dumps({'navegador': version, 'resultados': resultados}, ensure_ascii=False, indent=1))
+print(f'{version}: {len(resultados) - len(mal)} de {len(resultados)} pruebas bien')
+if os.environ.get('GITHUB_ACTIONS'):
+    for nivel, l in (('error', mal), ('notice', [r for r in resultados if r['ok']])):
+        if l: print(f'::{nivel} title={version}::' + '%0A'.join(f"{r['prueba']}: {r['detalle']} {r['errores'] or ''}".replace('%', '%25').replace('\n', ' ') for r in l))
+sys.exit(bool(mal))
