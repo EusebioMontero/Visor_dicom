@@ -149,13 +149,40 @@ const DICOM = (() => {
     return out;
   }
 
+  // ---------- Radiografías en JPG o PNG ----------
+  // Se pasan a grises. No traen escala fiable (los ppp del archivo no son los de la radiografía): sx y sy quedan a 0 hasta calibrar.
+  const formato = b => b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF ? 'JPG' : b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47 ? 'PNG' : '';
+  const MAXPX = 16e6; // iOS no admite lienzos mayores
+  let nFotos = 0;
+  async function lienzo(blob) {
+    const url = URL.createObjectURL(blob), im = new Image(); // <img> aplica el giro EXIF de las fotos de móvil
+    try {
+      im.src = url; await im.decode();
+      const w = im.naturalWidth, h = im.naturalHeight, k = Math.min(1, Math.sqrt(MAXPX / (w * h))), cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.floor(w * k)); cv.height = Math.max(1, Math.floor(h * k));
+      const x = cv.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, cv.width, cv.height);
+      return x.getImageData(0, 0, cv.width, cv.height);
+    } finally { URL.revokeObjectURL(url); }
+  }
+  async function foto(blob, nombre, tipo) {
+    const { width: cols, height: rows } = await lienzo(blob);
+    const ds = { '0008103E': { vr: 'LO', v: nombre }, '00280004': { vr: 'CS', v: 'MONOCHROME2' }, '00280010': { vr: 'US', v: [rows] }, '00280011': { vr: 'US', v: [cols] } };
+    const inst = { foto: blob, formato: tipo, id: 'foto' + ++nFotos, ds, ts: '', le: true, n: 1, rows, cols, spp: 1, fot: 'MONOCHROME2' };
+    return { inst, f: 0, nombre, rows, cols, det: false, sy: 0, sx: 0, iop: null, ipp: null, num: 0, wc: 128, ww: 256, pend: 1, inter: 0, ms: [] };
+  }
+  async function grises(blob) {
+    const d = (await lienzo(blob)).data, o = new Uint8Array(d.length / 4);
+    for (let i = 0, p = 0; i < o.length; i++, p += 4) o[i] = d[p] * .299 + d[p + 1] * .587 + d[p + 2] * .114 + .5;
+    return o;
+  }
+
   const cruz = o => [o[1] * o[5] - o[2] * o[4], o[2] * o[3] - o[0] * o[5], o[0] * o[4] - o[1] * o[3]];
   const punto = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
   function agrupar(lista) {
     const m = new Map();
     for (const c of lista) {
-      const ds = c.inst.ds, k = [str(ds, '0020000E') || c.nombre, c.rows, c.cols, c.iop ? c.iop.map(x => Math.round(x * 20) + 0) : '', c.inst.n > 1 && !c.ipp ? str(ds, '00080018') : ''].join('|');
+      const ds = c.inst.ds, k = [str(ds, '0020000E') || c.inst.id || c.nombre, c.rows, c.cols, c.iop ? c.iop.map(x => Math.round(x * 20) + 0) : '', c.inst.n > 1 && !c.ipp ? str(ds, '00080018') : ''].join('|');
       if (!m.has(k)) m.set(k, []);
       m.get(k).push(c);
     }
@@ -166,7 +193,7 @@ const DICOM = (() => {
     const c0 = s.cortes[0], ds = c0.inst.ds, geo = s.cortes.every(c => c.ipp && c.iop);
     if (geo) { const n = cruz(c0.iop); s.cortes.forEach(c => c.z = punto(n, c.ipp)); }
     s.cortes.sort((a, b) => (geo && Math.abs(a.z - b.z) > 1e-3 ? a.z - b.z : a.num - b.num));
-    s.mod = str(ds, '00080060'); s.desc = str(ds, '0008103E') || str(ds, '00181030') || str(ds, '00081030') || 'Serie sin nombre';
+    s.foto = !!c0.inst.foto; s.mod = str(ds, '00080060') || c0.inst.formato || ''; s.desc = str(ds, '0008103E') || str(ds, '00181030') || str(ds, '00081030') || 'Serie sin nombre';
     s.numero = parseInt(str(ds, '00200011')) || 0; s.paciente = str(ds, '00100010').replace(/\^+/g, ' ').trim(); s.fecha = str(ds, '00080020');
     s.ori = str(ds, '00200020').split('\\'); s.avisos = [];
     s.color = c0.inst.spp > 1 || c0.inst.fot === 'PALETTE COLOR';
@@ -241,6 +268,7 @@ const DICOM = (() => {
   async function decodificar(c) {
     const { inst, rows, cols } = c, { ds, ts } = inst, n = rows * cols;
     if (inst.sint) return acabar({ w: cols, h: rows, datos: inst.sint[c.f] }, c);
+    if (inst.foto) return acabar({ w: cols, h: rows, datos: await grises(inst.foto) }, c);
     const bits = nums(str(ds, '00280100'))[0] || 16, usados = nums(str(ds, '00280101'))[0] || bits, alto = nums(str(ds, '00280102'))[0] ?? usados - 1, signo = nums(str(ds, '00280103'))[0] === 1;
     let spp = inst.spp, fot = inst.fot, planar = nums(str(ds, '00280006'))[0] === 1, datos, { u8, bit0 } = await bytesFotograma(c), listo = false;
     const T = ts.split('.4.')[1];
@@ -336,5 +364,5 @@ const DICOM = (() => {
     return out;
   }
 
-  return { leer, cortes, agrupar, ordenar, decodificar, zip, str, nums, DIC, SINTAXIS, cruz, punto };
+  return { leer, cortes, formato, foto, agrupar, ordenar, decodificar, zip, str, nums, DIC, SINTAXIS, cruz, punto };
 })();
