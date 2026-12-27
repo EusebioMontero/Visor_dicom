@@ -95,7 +95,7 @@ Los cuatro últimos códecs de la tabla se descargan de jsDelivr solo cuando un 
 
 ## Navegadores
 
-Safari 16.4 o posterior, Chrome 103 o posterior y Firefox 113 o posterior, según las funciones que usa el visor. La vista 3D necesita WebGL2; sin él se muestran los tres planos.
+Safari 16.4 o posterior, Chrome 104 o posterior y Firefox 113 o posterior, según las funciones que usa el visor. La vista 3D necesita WebGL2; sin él se muestran los tres planos.
 
 `pruebas/navegador.py` maneja el visor en un navegador real, y GitHub lo ejecuta en cada cambio con Safari, Chrome y Firefox sobre macOS (`.github/workflows/navegadores.yml`). Los Mac virtuales no dibujan todo en Safari: los de Apple Silicon no pintan los canvas 2D y los Intel no tienen WebGL, así que cada uno comprueba una parte.
 
