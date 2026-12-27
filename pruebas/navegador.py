@@ -8,7 +8,7 @@ Los Mac virtuales de GitHub no dibujan todo: los de Apple Silicon no pintan los 
 antes con una página ajena al visor, y lo que ese ordenador no puede enseñar sale como «OMITIDA», no como fallo del visor.
 Deja las capturas y resultado.json en la carpeta «resultado-<navegador>».
 """
-import concurrent.futures, functools, http.server, json, os, pathlib, re, sys, threading, time, traceback, urllib.request, zipfile, zlib
+import concurrent.futures, errno, functools, http.server, json, os, pathlib, re, sys, threading, time, traceback, urllib.request, zipfile, zlib
 
 import pydicom, pydicom.data, pydicom.encaps
 from selenium import webdriver
@@ -76,7 +76,13 @@ class Servidor(http.server.SimpleHTTPRequestHandler):
             datos, tipo = (SALIDA / 'tac.zip').read_bytes(), 'application/zip'
         else:
             return super().do_GET()
-        self.send_response(200); self.send_header('Content-Type', tipo); self.send_header('Content-Length', str(len(datos))); self.end_headers(); self.wfile.write(datos)
+        self.send_response(200); self.send_header('Content-Type', tipo); self.send_header('Content-Length', str(len(datos))); self.end_headers()
+        falta, fin = memoryview(datos), time.time() + 60  # a trozos: macOS se queda sin búfer (ENOBUFS) con un TAC entero de una vez
+        while falta:
+            try: falta = falta[self.connection.send(falta[:65536]):]
+            except OSError as e:
+                if e.errno != errno.ENOBUFS or time.time() > fin: raise
+                time.sleep(.02)
 
 
 def arrancar():
