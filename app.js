@@ -238,6 +238,14 @@ cv.onpointerup = cv.onpointercancel = e => {
   else if (g?.nueva) { const m = matriz(), a = pt(m, ...g.o.p[g.k]), b = pt(m, ...g.o.p[g.k - 1]); if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 6) { if (g.o.p.length === 4) g.o.p.length = 2; else corte().ms.splice(corte().ms.indexOf(g.o), 1); } }
   mano = false; if (g?.t === 'vent') botones(); g = null; pedir();
 };
+// Safari de Mac no envía el pellizco del panel táctil como Ctrl + rueda, sino con eventos propios; sin esto ampliaría la página entera.
+// Con los dedos en pantalla (iPhone, iPad) ya se encargan los punteros.
+function pellizco(c, ded, zoom) {
+  let k = 1; c.addEventListener('gesturestart', e => { e.preventDefault(); k = e.scale; });
+  c.addEventListener('gesturechange', e => { e.preventDefault(); if (!ded.size) zoom(...loc(e, c), e.scale / k); k = e.scale; });
+  c.addEventListener('gestureend', e => e.preventDefault());
+}
+pellizco(cv, ded, (x, y, f) => { if (!S?.actual) return; zoomEn(x, y, f); pedir(); });
 let rueda = 0;
 cv.addEventListener('wheel', e => { e.preventDefault(); if (!S?.actual) return; if (e.ctrlKey || e.metaKey || S.cortes.length < 2) { zoomEn(...loc(e, cv), Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015))); return pedir(); } rueda += e.deltaMode ? e.deltaY * 30 : e.deltaY; if (Math.abs(rueda) >= 30) { parar(); ir(S.i + Math.sign(rueda) * Math.max(1, Math.floor(Math.abs(rueda) / 100))); rueda = 0; } }, { passive: false });
 addEventListener('keydown', e => {
@@ -297,6 +305,10 @@ async function abrirMpr() {
   mpr.p.push({ t: '3D', tres: true, l: ['', '', '', ''] });
   $('tres').replaceChildren(...mpr.p.map((p, i) => panel(p, i)));
   const q = mpr.p[3]; q.v3 = VISTA3D(q.gl);
+  // El navegador puede quitar la tarjeta gráfica (reposo, fallo del proceso gráfico): sin esto el 3D se quedaría en negro.
+  const vigente = () => mpr?.p[3] === q;
+  q.gl.addEventListener('webglcontextlost', e => { if (vigente()) e.preventDefault(); });
+  q.gl.addEventListener('webglcontextrestored', () => { if (!vigente()) return; const v = VISTA3D(q.gl); if (!v) return; v.volumen(V, s.etiq); q.v3 = v; q.key = ''; pedir(); });
   if (q.v3) { try { q.v3.volumen(V, s.etiq); } catch (e) { q.v3 = null; } }
   if (!q.v3) { q.div.remove(); mpr.p.pop(); mpr.pr = 0; aviso('Este navegador no permite la vista 3D. Se muestran solo los tres planos.'); } else verDesde(0);
   if (herr !== 'vent') herr = 'corte'; $('uno').hidden = true; $('tres').hidden = false; $('app').classList.add('en3d');
@@ -343,6 +355,7 @@ function panel(p, i) {
   };
   c.onpointerup = c.onpointercancel = e => { if (!ded.delete(e.pointerId)) return; if (g?.t === 'girar' && mpr.sel && Math.hypot(g.x[0] - g.x0[0], g.x[1] - g.x0[1]) < 1 && !mpr.mano) { mpr.sel = null; } if (!ded.size) { mpr.mano = false; g = null; botones(); } else if (g?.t === 'pinza') g = null; pedir(); };
   c.addEventListener('wheel', e => { e.preventDefault(); if (p.tres) { zoom3(p, ...loc(e, c), Math.exp(-e.deltaY * .0015)); moviendo(); } else { mpr.c[p.k] = lim(mpr.c[p.k] + Math.sign(e.deltaY), 0, V.n[p.k] - 1); moverMpr(); } pedir(); }, { passive: false });
+  pellizco(c, ded, (x, y, f) => { if (!p.tres) return; zoom3(p, x, y, f); moviendo(); pedir(); });
   // Proyección del panel: a la derecha, b hacia abajo, s píxeles por mm, o origen en pantalla
   p.proy = () => {
     const w = c.clientWidth, h = c.clientHeight, t = tamV();

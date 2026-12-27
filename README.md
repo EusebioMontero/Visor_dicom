@@ -33,7 +33,7 @@ El número aparece junto al título. Al publicar un cambio hay que subirlo en `i
 | Acción | Control |
 | --- | --- |
 | Pasar cortes | Rueda o flechas (RePág y AvPág, de 10 en 10) |
-| Zoom | Ctrl + rueda |
+| Zoom | Ctrl + rueda, o pellizco en el panel táctil |
 | Ventana | Arrastrar con el botón derecho |
 | Mover | Arrastrar con el botón central |
 | Reproducir o pausar | Espacio |
@@ -96,6 +96,12 @@ Las medidas de las piezas son genéricas y no corresponden a ningún fabricante.
 Además de DICOM, abre JPG y PNG sueltos con el decodificador del navegador. Por encima de 16 megapíxeles se reducen.
 
 Los cuatro últimos códecs de la tabla se descargan de jsDelivr solo cuando un archivo los necesita, así que hace falta conexión en ese momento.
+
+## Navegadores
+
+Safari 16.4 o posterior, Chrome 104 o posterior y Firefox 113 o posterior, según las funciones que usa el visor. La vista 3D necesita WebGL2; sin él se muestran los tres planos.
+
+`pruebas/navegador.py` maneja el visor en un navegador real, y GitHub lo ejecuta en cada cambio con Safari, Chrome y Firefox sobre macOS (`.github/workflows/navegadores.yml`). Los Mac virtuales no dibujan todo en Safari: los de Apple Silicon no pintan los canvas 2D y los Intel no tienen WebGL, así que cada uno comprueba una parte.
 
 ## Archivos
 
