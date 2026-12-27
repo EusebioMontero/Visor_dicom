@@ -8,10 +8,11 @@ let series = [], S = null, herr = 'corte', ocultar = false, cine = 0, mpr = null
 const ICO = {
   desh: 'M9 8L4 13l5 5M4 13h11a5 5 0 000-10h-3',
   corte: 'M4 8l8-4 8 4-8 4zM4 12l8 4 8-4M4 16l8 4 8-4', vent: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 3v18M12 8h7M12 12h9M12 16h7', mover: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
+  cal: 'M3 9h18v7H3zM7 9v3M11 9v4M15 9v3M19 9v3',
   dist: 'M4 20L20 4M3 15l6 6M15 3l6 6', ang: 'M20 19H4L16 5M10 19a7 7 0 00-2-5', roi: 'M12 6c5 0 9 2.700 9 6s-4 6-9 6-9-2.700-9-6 4-6 9-6zM12 11v2M11 12h2', sonda: 'M12 3v6M12 15v6M3 12h6M15 12h6',
   mpr: 'M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9', inv: 'M4 4h16v16H4zM4 20L20 4v16z', rot: 'M20 12a8 8 0 11-3-6l3 2M20 3v5h-5', esp: 'M12 3v18M9 7l-6 10h6zM15 7l6 10h-6z', borra: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', reini: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', anon: 'M4 12s3-6 8-6 8 6 8 6-3 6-8 6-8-6-8-6zM4 4l16 16'
 };
-const HERR = [['corte', 'Cortes'], ['vent', 'Ventana'], ['mover', 'Mover'], ['dist', 'Distancia'], ['ang', 'Ángulo'], ['roi', 'Región'], ['sonda', 'Valor']];
+const HERR = [['corte', 'Cortes'], ['vent', 'Ventana'], ['mover', 'Mover'], ['cal', 'Calibrar'], ['dist', 'Distancia'], ['ang', 'Ángulo'], ['roi', 'Región'], ['sonda', 'Valor']];
 const ACC = [['mpr', '3D'], ['inv', 'Invertir'], ['rot', 'Girar'], ['esp', 'Espejo'], ['borra', 'Borrar'], ['reini', 'Encajar'], ['anon', 'Ocultar'], ['desh', 'Deshacer']];
 const boton = ([k, t]) => `<button id="h-${k}" data-k="${k}"><svg viewBox="0 0 24 24"><path d="${ICO[k]}"/></svg>${t}</button>`;
 $('herr').innerHTML = '<div id="band" class="fila"></div>' + HERR.map(boton).join('') + '<hr>' + ACC.map(boton).join('');
@@ -78,14 +79,23 @@ function dibujar() {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
   const m = matriz(), D = new DOMMatrix().scaleSelf(d, d).multiplySelf(m); ctx.setTransform(D);
   ctx.imageSmoothingEnabled = Math.abs(m.a) + Math.abs(m.b) < 6; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(tmp, 0, 0, tmp.width * paso, tmp.height * paso);
-  ctx.setTransform(d, 0, 0, d, 0, 0); medidas(m, c, f); textos(c, f, m);
+  ctx.setTransform(d, 0, 0, d, 0, 0); medidas(m, c, f); if (S.foto && c.sx) regla(m, c, w, h); textos(c, f, m);
 }
 
 const dist = (c, a, b) => Math.hypot((a[0] - b[0]) * (c.sx || 1), (a[1] - b[1]) * (c.sy || 1));
 const mm = (c, x) => fmt(x) + (c.sx ? ' mm' + (c.det ? ' (detector)' : '') : ' px');
 const valor = (f, x, y) => { x = Math.floor(x); y = Math.floor(y); if (x < 0 || y < 0 || x >= f.w || y >= f.h) return null; const i = y * f.w + x; return f.rgba ? [...f.rgba.slice(i * 4, i * 4 + 3)].join(', ') : f.datos[i] * f.pend + f.inter; };
+// Calibración de una imagen sin escala: la da una línea de referencia de longitud real conocida.
+const referencia = c => c.ms.find(o => o.t === 'cal' && o.mm);
+function recalibrar(c) { if (!c.inst.foto) return; const o = referencia(c), l = o && Math.hypot(o.p[0][0] - o.p[1][0], o.p[0][1] - o.p[1][1]); c.sx = c.sy = l ? o.mm / l : 0; }
+function regla(m, c, w, h) {
+  const k = Math.hypot(m.a, m.b) / c.sx, tope = lim(w - 230, 70, 260) / k, e = 10 ** Math.floor(Math.log10(tope)), L = [5, 2, 1].find(x => x * e <= tope) * e, a = L * k, x = (w - a) / 2, y = h - 14;
+  const trazo = () => { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + a, y); for (let i = 0; i <= 10; i++) { ctx.moveTo(x + a * i / 10, y); ctx.lineTo(x + a * i / 10, y - (i % 5 ? 5 : 10)); } ctx.stroke(); };
+  ctx.lineWidth = 4; ctx.strokeStyle = '#000a'; trazo(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff'; trazo();
+  const t = fmt(L, 3) + ' mm'; ctx.font = '600 14px "IBM Plex Sans",system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#000a'; ctx.strokeText(t, w / 2, y - 15); ctx.fillStyle = '#fff'; ctx.fillText(t, w / 2, y - 15); ctx.textAlign = 'start';
+}
 function region(o, c, f) {
-  const [a, b] = o.p, k = a + '|' + b; if (o.k === k && o.f === f) return o.e;
+  const [a, b] = o.p, k = a + '|' + b + '|' + c.sx; if (o.k === k && o.f === f) return o.e;
   const cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2, rx = Math.abs(a[0] - b[0]) / 2, ry = Math.abs(a[1] - b[1]) / 2; let n = 0, s = 0, q = 0, mn = Infinity, mx = -Infinity;
   if (!f.rgba) for (let y = Math.max(0, Math.floor(cy - ry)); y <= Math.min(f.h - 1, cy + ry); y++) for (let x = Math.max(0, Math.floor(cx - rx)); x <= Math.min(f.w - 1, cx + rx); x++)
     if (((x + .5 - cx) / rx) ** 2 + ((y + .5 - cy) / ry) ** 2 <= 1) { const v = f.datos[y * f.w + x] * f.pend + f.inter; n++; s += v; q += v * v; if (v < mn) mn = v; if (v > mx) mx = v; }
@@ -108,20 +118,22 @@ function medidas(m, c, f) {
     if (o.t !== 'sonda') for (const q of P) { ctx.beginPath(); ctx.arc(...q, 4, 0, 7); ctx.fillStyle = '#ff8f70'; ctx.fill(); }
     const X = Math.max(...P.map(q => q[0])) + 10, Y = P.reduce((s, q) => s + q[1], 0) / P.length - 13;
     if (o.t === 'dist') rotulo(X, Y, [mm(c, dist(c, ...o.p))]);
+    if (o.t === 'cal') rotulo(X, Y, [o.mm ? `Referencia: ${fmt(o.mm, 2)} mm` : 'Referencia']);
     if (o.t === 'roi') rotulo(X, Y - 20, region(o, c, f));
     if (o.t === 'ang' && P.length === 4) { const g = i => Math.atan2((o.p[i + 1][1] - o.p[i][1]) * (c.sy || 1), (o.p[i + 1][0] - o.p[i][0]) * (c.sx || 1)); let a = Math.abs(g(0) - g(2)) * 180 / Math.PI % 180; if (a > 90) a = 180 - a; rotulo(X, Y, [fmt(a) + '°']); }
     else if (o.t === 'ang') rotulo(X, Y, ['Traza la segunda línea']);
   }
   if (toque) { const v = valor(f, ...toque), q = pt(m, ...toque); if (v != null) { ctx.beginPath(); ctx.moveTo(q[0] - 12, q[1]); ctx.lineTo(q[0] + 12, q[1]); ctx.moveTo(q[0], q[1] - 12); ctx.lineTo(q[0], q[1] + 12); ctx.stroke(); rotulo(q[0] - 30, q[1] - 74, [(typeof v === 'number' ? fmt(v, 1) : v) + unidad()]); } }
 }
+const rotuloSerie = s => s.foto && ocultar ? `Imagen ${s.mod}` : s.desc; // el nombre de un archivo suelto puede llevar el del paciente
 const letras = v => { const o = [[Math.abs(v[0]), v[0] > 0 ? 'L' : 'R'], [Math.abs(v[1]), v[1] > 0 ? 'P' : 'A'], [Math.abs(v[2]), v[2] > 0 ? 'H' : 'F']].sort((a, b) => b[0] - a[0]); return o[0][1] + (o[1][0] > .35 ? o[1][1] : ''); };
 const VEC = { L: [1, 0, 0], R: [-1, 0, 0], P: [0, 1, 0], A: [0, -1, 0], H: [0, 0, 1], F: [0, 0, -1] };
 function textos(c, f, m) {
   const fe = S.fecha.replace(/(\d{4})(\d\d)(\d\d)/, '$3/$2/$1'), v = S.v;
-  $('tSI').textContent = (ocultar ? '' : (S.paciente || 'Sin nombre') + '\n') + S.desc;
+  $('tSI').textContent = (ocultar || S.foto ? '' : (S.paciente || 'Sin nombre') + '\n') + rotuloSerie(S);
   $('tSD').textContent = [S.mod, ocultar ? '' : fe].filter(Boolean).join('\n');
   $('tII').textContent = f.rgba ? `Zoom ${fmt(v.z * 100, 0)} %` : `Centro ${fmt(v.wc, 0)}\nAncho ${fmt(v.ww, 0)}`;
-  $('tID').textContent = [c.z != null ? `Posición ${fmt(c.z)} mm` : '', c.grosor ? `Grosor ${fmt(c.grosor, 2)} mm` : '', !c.z && c.z !== 0 ? `${c.cols} × ${c.rows}` : ''].filter(Boolean).join('\n');
+  $('tID').textContent = [S.foto && !c.sx ? 'Sin calibrar' : '', c.z != null ? `Posición ${fmt(c.z)} mm` : '', c.grosor ? `Grosor ${fmt(c.grosor, 2)} mm` : '', !c.z && c.z !== 0 ? `${c.cols} × ${c.rows}` : ''].filter(Boolean).join('\n');
   let a = c.iop?.slice(0, 3), b = c.iop?.slice(3); if (!a && S.ori.length === 2) { a = VEC[S.ori[0][0]]; b = VEC[S.ori[1][0]]; }
   const L = {}; if (a && b) { const n = m.inverse(); for (const [k, x, y] of [['N', 0, -1], ['S', 0, 1], ['O', -1, 0], ['E', 1, 0]]) { const i = n.a * x + n.c * y, j = n.b * x + n.d * y, l = Math.hypot(i, j); L[k] = letras(a.map((q, t) => (q * i + b[t] * j) / l)); } }
   for (const k of 'NSOE') $('o' + k).textContent = L[k] || '';
@@ -142,6 +154,7 @@ async function ir(i) {
 function abrirSerie(s) {
   parar(); if (mpr) cerrarMpr(); S = s; s.v ||= { z: 1, x: 0, y: 0, rot: 0, esp: false, inv: false, wc: 0, ww: 0 }; s.i ??= s.cortes.length >> 1; s.pintado = false; toque = null;
   const varios = s.cortes.length > 1; if (!varios && herr === 'corte') herr = 'vent'; else if (varios && herr === 'vent') herr = 'corte';
+  if (herr === 'cal' && !s.foto) herr = varios ? 'corte' : 'vent';
   if (s.abrir3d) setTimeout(() => { if (S === s && !mpr) abrirMpr(); });
   $('desl').hidden = !varios; $('rCorte').max = s.cortes.length - 1; botones(); ir(s.i);
   document.querySelectorAll('#series button').forEach((b, i) => b.setAttribute('aria-pressed', series[i] === s));
@@ -158,7 +171,7 @@ function botones() {
   $('band').hidden = !mpr; if (mpr) bandeja(); editor();
   for (const b of $('herr').querySelectorAll('button[data-k]')) {
     const k = b.dataset.k, h = HERR.some(x => x[0] === k);
-    if (h) { b.setAttribute('aria-pressed', k === herr); b.hidden = !!mpr && !['corte', 'vent'].includes(k); b.disabled = !mpr && (k === 'corte' && S.cortes.length < 2) || !mpr && k === 'vent' && S.color; }
+    if (h) { b.setAttribute('aria-pressed', k === herr); b.hidden = !!mpr && !['corte', 'vent'].includes(k) || k === 'cal' && !S.foto; b.disabled = !mpr && (k === 'corte' && S.cortes.length < 2) || !mpr && k === 'vent' && S.color; }
     else { b.classList.toggle('on', !!{ mpr, inv: S.v.inv, anon: ocultar, esp: S.v.esp }[k]); b.hidden = mpr ? ['mpr', 'rot', 'esp', 'borra', 'reini'].includes(k) : k === 'desh'; b.disabled = k === 'mpr' && !S.mpr; }
   }
   if (mpr?.pr === 3) return botones3();
@@ -175,8 +188,8 @@ $('herr').onclick = e => {
   if (HERR.some(x => x[0] === k)) { herr = k; toque = null; }
   else if (k === 'mpr') mpr ? cerrarMpr() : abrirMpr();
   else if (k === 'inv') v.inv = !v.inv; else if (k === 'rot') v.rot = (v.rot + (v.esp ? 270 : 90)) % 360; else if (k === 'esp') v.esp = !v.esp;
-  else if (k === 'borra') { if (corte().ms.length) corte().ms.pop(); else aviso('No hay medidas en esta imagen.'); }
-  else if (k === 'reini') Object.assign(v, { z: 1, x: 0, y: 0, rot: 0, esp: false }); else if (k === 'anon') ocultar = !ocultar; else if (k === 'desh') deshacer();
+  else if (k === 'borra') { if (corte().ms.length) { corte().ms.pop(); recalibrar(corte()); } else aviso('No hay medidas en esta imagen.'); }
+  else if (k === 'reini') Object.assign(v, { z: 1, x: 0, y: 0, rot: 0, esp: false }); else if (k === 'anon') { ocultar = !ocultar; rotularSeries(); } else if (k === 'desh') deshacer();
   botones(); pedir();
 };
 
@@ -193,7 +206,7 @@ cv.onpointerdown = e => {
   const t = e.button === 2 ? 'vent' : e.button === 1 ? 'mover' : herr, m = matriz(), q = pt(m.inverse(), ...p), v = S.v, ms = corte().ms;
   if (e.timeStamp - ultimo < 300 && ['corte', 'vent', 'mover'].includes(t)) { Object.assign(v, { z: 1, x: 0, y: 0 }); pedir(); } ultimo = e.timeStamp;
   g = { t, p, v: { ...v }, i: S.i };
-  if (['dist', 'ang', 'roi'].includes(t)) {
+  if (['dist', 'ang', 'roi', 'cal'].includes(t)) {
     const radio = e.pointerType === 'mouse' ? 10 : 24; let mejor = radio;
     for (const o of ms) o.p.forEach((x, i) => { const s = pt(m, ...x), d = Math.hypot(s[0] - p[0], s[1] - p[1]); if (d < mejor) { mejor = d; g.o = o; g.k = i; } });
     if (!g.o) { let o = t === 'ang' && ms.at(-1)?.t === 'ang' && ms.at(-1).p.length === 2 ? ms.at(-1) : null; if (o) o.p.push(q, [...q]); else ms.push(o = { t, p: [q, [...q]] }); g.o = o; g.k = o.p.length - 1; g.nueva = true; }
@@ -206,18 +219,29 @@ cv.onpointermove = e => {
   const dx = p[0] - g.p[0], dy = p[1] - g.p[1];
   if (g.t === 'corte') { const i = lim(g.i + Math.round(dy / Math.max(3, Math.min(14, cv.clientHeight * .8 / S.cortes.length))), 0, S.cortes.length - 1); if (i !== S.i) ir(i); }
   else if (g.t === 'vent') { if (!S.color) ventana(dx, dy, g.v); } else if (g.t === 'mover') { S.v.x = g.v.x + dx; S.v.y = g.v.y + dy; }
-  else if (g.o) g.o.p[g.k] = pt(matriz().inverse(), ...p); else if (g.t === 'sonda') toque = pt(matriz().inverse(), ...p);
+  else if (g.o) { g.o.p[g.k] = pt(matriz().inverse(), ...p); if (g.o.t === 'cal') recalibrar(corte()); } else if (g.t === 'sonda') toque = pt(matriz().inverse(), ...p);
   pedir();
 };
+function pedirReferencia(c, o, anular) {
+  const quitar = x => { const i = c.ms.indexOf(x); if (i >= 0) c.ms.splice(i, 1); }, m = matriz(), [a, b] = o.p.map(p => pt(m, ...p)), D = $('dCal');
+  if (anular || Math.hypot(a[0] - b[0], a[1] - b[1]) < 6) return quitar(o);
+  const antes = referencia(c); $('fCal').value = antes ? String(antes.mm).replace('.', ',') : ''; $('eCal').hidden = true; D.returnValue = '';
+  D.onclose = () => { if (D.returnValue === 'ok') { if (antes) quitar(antes); o.mm = medidaCal(); if (S.foto) herr = 'dist'; } else quitar(o); recalibrar(c); botones(); pedir(); };
+  D.showModal(); $('fCal').select();
+}
+const medidaCal = () => { const t = $('fCal').value.trim().replace(',', '.'); return /^\d*\.?\d+$/.test(t) && +t > 0 && +t <= 2000 ? +t : 0; };
+$('foCal').onsubmit = e => { e.preventDefault(); if (medidaCal()) $('dCal').close('ok'); else { $('eCal').hidden = false; $('fCal').focus(); } };
+$('bCal').onclick = () => $('dCal').close('');
 cv.onpointerup = cv.onpointercancel = e => {
   if (!ded.delete(e.pointerId)) return; if (ded.size) { return; }
-  if (g?.nueva) { const m = matriz(), a = pt(m, ...g.o.p[g.k]), b = pt(m, ...g.o.p[g.k - 1]); if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 6) { if (g.o.p.length === 4) g.o.p.length = 2; else corte().ms.splice(corte().ms.indexOf(g.o), 1); } }
+  if (g?.nueva && g.o.t === 'cal') pedirReferencia(corte(), g.o, e.type === 'pointercancel');
+  else if (g?.nueva) { const m = matriz(), a = pt(m, ...g.o.p[g.k]), b = pt(m, ...g.o.p[g.k - 1]); if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 6) { if (g.o.p.length === 4) g.o.p.length = 2; else corte().ms.splice(corte().ms.indexOf(g.o), 1); } }
   mano = false; if (g?.t === 'vent') botones(); g = null; pedir();
 };
 let rueda = 0;
 cv.addEventListener('wheel', e => { e.preventDefault(); if (!S?.actual) return; if (e.ctrlKey || e.metaKey || S.cortes.length < 2) { zoomEn(...loc(e, cv), Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015))); return pedir(); } rueda += e.deltaMode ? e.deltaY * 30 : e.deltaY; if (Math.abs(rueda) >= 30) { parar(); ir(S.i + Math.sign(rueda) * Math.max(1, Math.floor(Math.abs(rueda) / 100))); rueda = 0; } }, { passive: false });
 addEventListener('keydown', e => {
-  if (!S || $('dEtq').open || /INPUT/.test(e.target.tagName)) return; const d = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1, PageUp: -10, PageDown: 10 }[e.key];
+  if (!S || $('dEtq').open || $('dCal').open || /INPUT/.test(e.target.tagName)) return; const d = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1, PageUp: -10, PageDown: 10 }[e.key];
   if (d && !mpr) { e.preventDefault(); parar(); ir(S.i + d); } else if (e.key === 'i') $('h-inv').click(); else if (mpr && e.key === 'z' && (e.ctrlKey || e.metaKey)) deshacer(); else if (mpr?.sel && (e.key === 'Delete' || e.key === 'Backspace')) $('e-quita')?.click(); else if (e.key === 'Delete' || e.key === 'Backspace') { if (!mpr) $('h-borra').click(); } else if (e.key === ' ' && !/BUTTON/.test(e.target.tagName) && !mpr && S.cortes.length > 1) { e.preventDefault(); $('bCine').click(); }
 });
 
@@ -524,42 +548,52 @@ function seccion(x, p, q, z) { // contorno proyectado (tenue) y sección real en
 }
 
 // ---------- Abrir archivos ----------
-async function abrir(lista) {
-  lista = lista.filter(f => !/(^|\/)(\.|__MACOSX|DICOMDIR$)/i.test(f.name) && !/\.(exe|dll|inf|pdf|html?|js|css|jpe?g|png|gif|ico|txt|xml|jar|ini)$/i.test(f.name)); if (!lista.length) return aviso('Ahí no hay archivos DICOM.');
-  parar(); let cs = [], mal = 0, err = '', t = 0; const cola = [];
+// De una carpeta o un ZIP con DICOM no se abren los JPG y PNG: suelen ser logotipos o miniaturas del CD.
+async function abrir(lista, carpeta = false) {
+  lista = lista.filter(f => !/(^|\/)(\.|__MACOSX|DICOMDIR$)/i.test(f.name) && !/\.(exe|dll|inf|pdf|html?|js|css|gif|ico|txt|xml|jar|ini)$/i.test(f.name)); if (!lista.length) return aviso('Ahí no hay imágenes DICOM ni JPG.');
+  parar(); let cs = [], fotos = [], mal = 0, err = '', t = 0; const cola = [];
   await carga('Leyendo archivos', 0);
   for (const f of lista) {
-    try { const m = new Uint8Array(await f.slice(0, 4).arrayBuffer()); if (m[0] === 80 && m[1] === 75 && m[2] === 3) cola.push(...(await DICOM.zip(f)).filter(x => !/(^|\/)(\.|__MACOSX|DICOMDIR$)/i.test(x.name))); else cola.push({ name: f.name, abrir: () => f }); } catch (e) { mal++; err = e.message; }
+    try { const m = new Uint8Array(await f.slice(0, 4).arrayBuffer()); if (m[0] === 80 && m[1] === 75 && m[2] === 3) cola.push(...(await DICOM.zip(f)).filter(x => !/(^|\/)(\.|__MACOSX|DICOMDIR$)/i.test(x.name)).map(x => ({ ...x, dentro: true }))); else cola.push({ name: f.name, abrir: () => f, dentro: carpeta }); } catch (e) { mal++; err = e.message; }
   }
   for (let i = 0; i < cola.length; i++) {
-    try { const r = await DICOM.leer(await cola[i].abrir()), c = r ? DICOM.cortes(r, cola[i].name) : []; if (c.length) cs.push(...c); else mal++; } catch (e) { mal++; err = err || ''; console.warn(cola[i].name, e); }
+    try { const b = await cola[i].abrir(), tipo = DICOM.formato(new Uint8Array(await b.slice(0, 4).arrayBuffer())); if (tipo) { fotos.push({ ...cola[i], b, tipo }); continue; }
+      const r = await DICOM.leer(b), c = r ? DICOM.cortes(r, cola[i].name) : []; if (c.length) cs.push(...c); else mal++; } catch (e) { mal++; err = err || ''; console.warn(cola[i].name, e); }
     if (performance.now() - t > 80) { t = performance.now(); await carga(`Leyendo ${i + 1} de ${cola.length}`, i / cola.length); }
   }
+  const hayDicom = cs.length > 0;
+  for (const [i, x] of fotos.entries()) {
+    if (x.dentro && hayDicom) { mal++; continue; }
+    await carga(`Abriendo imagen ${i + 1} de ${fotos.length}`, i / fotos.length);
+    try { cs.push(await DICOM.foto(x.b, x.name.split('/').pop(), x.tipo)); } catch (e) { mal++; err ||= `No se puede leer la imagen ${x.tipo}. Puede estar dañada.`; console.warn(x.name, e); }
+  }
   carga(null);
-  if (!cs.length) return aviso(err || 'No se ha encontrado ninguna imagen DICOM en lo que has abierto.');
+  if (!cs.length) return aviso(err || 'No se ha encontrado ninguna imagen DICOM ni JPG en lo que has abierto.');
   if (mpr) cerrarMpr(); cache.clear(); ocupado = 0; clave = ''; series = DICOM.agrupar(cs); pintarSeries(); abrirSerie([...series].sort((a, b) => b.cortes.length - a.cortes.length)[0]);
+  if (S.foto && !mal) aviso('Un JPG no trae escala. Pulsa Calibrar y traza una línea sobre algo de medida conocida, como una bola de calibración o un implante.');
   if (mal) aviso(mal === 1 ? 'Se ha omitido 1 archivo sin imagen legible.' : `Se han omitido ${mal} archivos sin imagen legible.`);
 }
+const rotularSeries = () => document.querySelectorAll('#series button span').forEach((t, i) => { const s = series[i]; t.textContent = rotuloSerie(s) + (s.cortes.length > 1 ? ` (${s.cortes.length})` : ''); });
 function pintarSeries() {
-  $('series').replaceChildren(...series.map(s => { const b = document.createElement('button'), c = document.createElement('canvas'), t = document.createElement('span'); c.width = c.height = 88; t.textContent = s.desc + (s.cortes.length > 1 ? ` (${s.cortes.length})` : ''); b.append(c, t); b.setAttribute('aria-pressed', s === S); b.onclick = () => abrirSerie(s); s.mini = c; return b; }));
+  $('series').replaceChildren(...series.map(s => { const b = document.createElement('button'), c = document.createElement('canvas'), t = document.createElement('span'); c.width = c.height = 88;  b.append(c, t); b.setAttribute('aria-pressed', s === S); b.onclick = () => abrirSerie(s); s.mini = c; return b; })); rotularSeries();
   const mias = series; (async () => {
     for (const s of mias) { if (series !== mias) return; try { const c = s.cortes[s.cortes.length >> 1], f = await cuadro(c), q = document.createElement('canvas'), w = c.ww > 0 ? [c.wc, c.ww] : f.auto || [0, 1]; pintar(f, q, ...w, c.inst.fot === 'MONOCHROME1', Math.max(1, Math.floor(Math.max(f.w, f.h) / 256))); const r = f.w / f.h * (c.sx && c.sy ? c.sx / c.sy : 1), W = r > 1 ? 88 : 88 * r, H = r > 1 ? 88 / r : 88; s.mini.getContext('2d').drawImage(q, (88 - W) / 2, (88 - H) / 2, W, H); } catch { } await pausa(); }
   })();
 }
 $('bAbrir').onclick = () => $('fArch').click(); $('bCarp').onclick = () => $('fCarp').click();
-for (const k of ['fArch', 'fCarp']) $(k).onchange = e => { const l = [...e.target.files]; e.target.value = ''; if (l.length) abrir(l); };
+for (const k of ['fArch', 'fCarp']) $(k).onchange = e => { const l = [...e.target.files]; e.target.value = ''; if (l.length) abrir(l, k === 'fCarp'); };
 let entra = 0;
 addEventListener('dragenter', e => { e.preventDefault(); entra++; $('soltar').hidden = false; }); addEventListener('dragover', e => e.preventDefault()); addEventListener('dragleave', () => { if (--entra <= 0) { entra = 0; $('soltar').hidden = true; } });
 addEventListener('drop', async e => {
   e.preventDefault(); entra = 0; $('soltar').hidden = true; const out = [], ent = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry?.()).filter(Boolean), sueltos = [...e.dataTransfer.files];
   const andar = async x => { if (x.isFile) out.push(await new Promise((a, b) => x.file(a, b))); else { const r = x.createReader(); for (; ;) { const l = await new Promise((a, b) => r.readEntries(a, b)); if (!l.length) break; for (const y of l) await andar(y); } } };
-  try { for (const x of ent) await andar(x); } catch { } abrir(out.length ? out : sueltos);
+  try { for (const x of ent) await andar(x); } catch { } abrir(out.length ? out : sueltos, ent.some(x => x.isDirectory));
 });
 
 // ---------- Etiquetas ----------
 function etiquetas() {
   const q = $('fEtq').value.toLowerCase(), out = [], priv = /^0010|^00080050|^00080080|^00080090|^00080020|^00080018|^0020000[DE]/;
-  const andar = (ds, niv) => { for (const k of Object.keys(ds).sort()) { if (/^0002/.test(k) && k !== '00020010') continue; const e = ds[k], nom = DICOM.DIC[k]?.[1] || (parseInt(k.slice(0, 4), 16) % 2 ? 'Privada' : 'Sin nombre en el diccionario'); let v = e.items ? `${e.items.length} elementos` : e.v instanceof Uint8Array || e.v == null ? `Datos binarios (${fmt(e.len || 0, 0)} bytes)` : [].concat(e.v).join(', '); if (k === '00020010') v += DICOM.SINTAXIS[v] ? ` (${DICOM.SINTAXIS[v]})` : ''; if (ocultar && priv.test(k)) v = 'Oculto'; const c = `${niv ? 'dentro de secuencia, ' : ''}${k.slice(0, 4)},${k.slice(4)}`; if (!q || (nom + c + v).toLowerCase().includes(q)) out.push([`${nom} (${c})`, v]); if (e.items && out.length < 800) e.items.slice(0, 3).forEach(i => andar(i, niv + 1)); } };
+  const andar = (ds, niv) => { for (const k of Object.keys(ds).sort()) { if (/^0002/.test(k) && k !== '00020010') continue; const e = ds[k], nom = DICOM.DIC[k]?.[1] || (parseInt(k.slice(0, 4), 16) % 2 ? 'Privada' : 'Sin nombre en el diccionario'); let v = e.items ? `${e.items.length} elementos` : e.v instanceof Uint8Array || e.v == null ? `Datos binarios (${fmt(e.len || 0, 0)} bytes)` : [].concat(e.v).join(', '); if (k === '00020010') v += DICOM.SINTAXIS[v] ? ` (${DICOM.SINTAXIS[v]})` : ''; if (ocultar && (priv.test(k) || S.foto && k === '0008103E')) v = 'Oculto'; const c = `${niv ? 'dentro de secuencia, ' : ''}${k.slice(0, 4)},${k.slice(4)}`; if (!q || (nom + c + v).toLowerCase().includes(q)) out.push([`${nom} (${c})`, v]); if (e.items && out.length < 800) e.items.slice(0, 3).forEach(i => andar(i, niv + 1)); } };
   andar(corte().inst.ds, 0);
   $('lEtq').replaceChildren(...out.slice(0, 800).map(([a, b]) => { const d = document.createElement('div'), t = document.createElement('dt'), v = document.createElement('dd'); t.textContent = a; v.textContent = b || 'Vacío'; d.append(t, v); return d; })); if (!out.length) $('lEtq').textContent = 'Ninguna etiqueta coincide.';
 }
