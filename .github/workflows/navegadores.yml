@@ -26,6 +26,8 @@ jobs:
       - run: /tmp/v/bin/python pruebas/navegador.py ${{ matrix.nav }}
         env:
           URL_PUBLICADA: https://eusebiomontero.github.io/Visor_dicom/
+      - if: always() && matrix.nav == 'safari'
+        run: /tmp/v/bin/python pruebas/diag.py
       - if: always()
         uses: actions/upload-artifact@v4
         with:

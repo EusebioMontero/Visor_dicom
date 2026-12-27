@@ -88,6 +88,10 @@ def ajs(s, *a):
     return r.get('v')
 
 
+def ver_dicom():  # las constantes globales de la página no se ven desde WebDriver en Firefox
+    js("const s=document.createElement('script');s.textContent='window.DICOM=DICOM';document.head.append(s)")
+
+
 def esperar(cond, seg=60, que=''):
     fin = time.time() + seg
     while time.time() < fin:
@@ -219,13 +223,19 @@ try:
         z = js('return visor.S.v.z'); js("arguments[0].dispatchEvent(new WheelEvent('wheel',{deltaY:-50,ctrlKey:true,clientX:600,clientY:400,bubbles:true,cancelable:true}))", CV); assert js('return visor.S.v.z') > z
 
     if js("return 'GestureEvent' in window"):
+        PELLIZCO = "const e=(t,s)=>{const x=new Event(t,{bubbles:true,cancelable:true});Object.assign(x,{scale:s,clientX:600,clientY:300});return !arguments[0].dispatchEvent(x)};const r=e('gesturestart',1);e('gesturechange',1.2);e('gesturechange',1.5);e('gestureend',1.5);return r"
+
         @prueba('Pellizco del panel táctil (evento simulado)')
         def _():
-            f = "const e=(t,s)=>{const x=new Event(t,{bubbles:true,cancelable:true});Object.assign(x,{scale:s,clientX:600,clientY:400});return !arguments[0].dispatchEvent(x)};const r=e('gesturestart',1);e('gesturechange',1.5);e('gestureend',1.5);return r"
-            pulsar('#h-reini'); z = js('return visor.S.v.z'); paro = js(f, CV); y = js('return visor.S.v.z')
-            assert paro, 'Safari ampliaría la página entera'; assert y > z * 1.4, f'zoom {z} -> {y}'; pulsar('#h-reini')
+            pulsar('#h-reini'); z = js('return visor.S.v.z'); paro = js(PELLIZCO, CV); y = js('return visor.S.v.z')
+            assert paro, 'Safari ampliaría la página entera'; assert abs(y / z - 1.5) < .01, f'zoom {z} -> {y}'; pulsar('#h-reini')
 
-    huellas = {}
+        @prueba('Pellizco del panel táctil en 3D (evento simulado)')
+        def _():
+            pulsar('#h-mpr'); esperar('visor.mpr'); z = js('return visor.mpr.p[3].cam.z'); paro = js(PELLIZCO, P3()); y = js('return visor.mpr.p[3].cam.z'); pulsar('#q-sal')
+            assert paro, 'Safari ampliaría la página entera'; assert abs(y / z - 1.5) < .01, f'zoom {z} -> {y}'
+
+    huellas = {}; ver_dicom()
     for nombre, fich in FORMATOS.items():
         @prueba('Formato: ' + nombre)
         def _():
