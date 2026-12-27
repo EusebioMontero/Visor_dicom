@@ -26,7 +26,8 @@ jobs:
         run: sudo safaridriver --enable
       - run: /tmp/v/bin/python pruebas/navegador.py ${{ matrix.nav }}
         env:
-          URL_PUBLICADA: https://eusebiomontero.github.io/Visor_dicom/
+          # La web publicada es la versión anterior a este cambio: se mira solo al lanzar la prueba a mano, después de publicar
+          URL_PUBLICADA: ${{ github.event_name == 'workflow_dispatch' && 'https://eusebiomontero.github.io/Visor_dicom/' || '' }}
           TAC_REAL: 1
       - if: always()
         uses: actions/upload-artifact@v5
