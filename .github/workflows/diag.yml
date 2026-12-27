@@ -9,7 +9,7 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -m venv /tmp/v && /tmp/v/bin/pip install -q pillow
+      - run: python3 -m venv /tmp/v && /tmp/v/bin/pip install -q pillow pydicom==3.0.2
       - run: /tmp/v/bin/python .diag/d.py
       - run: python3 -c "import json;[print(f'::notice title=foto h {i}::{c}') for i,c in enumerate(json.load(open('trozos.json'))[:9])]"
       - run: python3 -c "import json;[print(f'::notice title=foto h {i+9}::{c}') for i,c in enumerate(json.load(open('trozos.json'))[9:18])]"
