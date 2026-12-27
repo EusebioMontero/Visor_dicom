@@ -16,6 +16,7 @@ Al arrancar abre una TAC de cadera en 3D y añade un tórax sintético (una TAC 
 
 ## Funciones
 
+- Radiografías en JPG o PNG, con calibración y regla en milímetros.
 - Paso de cortes, reproducción, zoom, giro, espejo e inversión.
 - Ventana manual y predefinida (pulmón, hueso, cerebro, hígado…).
 - Vista 3D (WebGL2) junto a los planos axial, coronal y sagital, con cruz sincronizada. Funciona con cualquier TAC de al menos 8 cortes.
@@ -34,6 +35,17 @@ Al arrancar abre una TAC de cadera en 3D y añade un tórax sintético (una TAC 
 | Reproducir o pausar | Espacio |
 | Invertir | `i` |
 | Borrar la última medida | Supr |
+
+### Radiografías en JPG o PNG
+
+Se abren como los DICOM, con **Abrir** o arrastrándolas, y se muestran en grises. Un JPG no trae una escala fiable, así que las distancias salen en píxeles hasta calibrarlo:
+
+1. Pulsa **Calibrar** y traza una línea sobre algo de medida conocida: el diámetro de una bola de calibración o de la cabeza de una prótesis, por ejemplo.
+2. Escribe su medida real en milímetros.
+
+Aparece entonces una regla sobre la imagen y las medidas pasan a milímetros. Los extremos de la línea se pueden arrastrar para afinar, y al borrarla la imagen vuelve a quedar sin calibrar. La escala solo es válida para lo que estaba a la misma altura que la referencia. Hay una sola escala por imagen: si reúne varias proyecciones, hay que calibrar de nuevo al pasar de una a otra. La calibración no se guarda al cerrar la página.
+
+Si se abre una carpeta o un ZIP que contiene DICOM, sus JPG y PNG se omiten, porque suelen ser logotipos o miniaturas.
 
 ### Fracturas
 
@@ -77,7 +89,9 @@ Las medidas de las piezas son genéricas y no corresponden a ningún fabricante.
 | JPEG-LS | `@cornerstonejs/codec-charls` |
 | JPEG 2000 | `@cornerstonejs/codec-openjpeg` |
 
-Los cuatro últimos se descargan de jsDelivr solo cuando un archivo los necesita, así que hace falta conexión en ese momento.
+Además de DICOM, abre JPG y PNG sueltos con el decodificador del navegador. Por encima de 16 megapíxeles se reducen.
+
+Los cuatro últimos códecs de la tabla se descargan de jsDelivr solo cuando un archivo los necesita, así que hace falta conexión en ese momento.
 
 ## Archivos
 

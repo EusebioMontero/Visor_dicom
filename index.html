@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8">
 <title>Visor DICOM</title>
-<meta name="claude:search" content="Visor DICOM en español para abrir radiografías y TAC (también RM y otras imágenes DICOM) en el navegador. Lee archivos sueltos, carpetas o ZIP sin subirlos, con ventana, cortes, zoom, medidas, ROI, tres planos, etiquetas y vista 3D del hueso. En el 3D hay dos bloques: fracturas (reducción, tornillos, placas y clavo) y prótesis de cadera. Se abre con una TAC de cadera de ejemplo. DICOM viewer, PACS viewer, CT and X-ray viewer.">
+<meta name="claude:search" content="Visor DICOM en español para abrir radiografías y TAC (también RM y otras imágenes DICOM) en el navegador. También abre radiografías en JPG o PNG y las calibra con una referencia de medida conocida. Lee archivos sueltos, carpetas o ZIP sin subirlos, con ventana, cortes, zoom, medidas, ROI, tres planos, etiquetas y vista 3D del hueso. En el 3D hay dos bloques: fracturas (reducción, tornillos, placas y clavo) y prótesis de cadera. Se abre con una TAC de cadera de ejemplo. DICOM viewer, PACS viewer, CT and X-ray viewer.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
@@ -117,5 +117,14 @@ dialog p{margin:0;padding:0 16px 10px;font-size:14px;color:var(--sub)}
 <p>Los archivos se leen en este dispositivo y no se suben. Prototipo no apto para diagnóstico ni para planificar cirugías.</p>
 <input id="fEtq" type="search" placeholder="Buscar nombre, código o valor" aria-label="Buscar etiqueta"><dl id="lEtq"></dl></dialog>
 <dialog id="dMat"><div class="top"><h2>Material colocado</h2><button id="bMat">Cerrar</button></div><dl id="lMat"></dl></dialog>
+<style>
+#dCal{height:fit-content;width:min(420px,calc(100% - 24px))}#dCal form{display:grid}#dCal .top{padding:16px 16px 8px}#dCal label{padding:0 16px 6px;font-size:15px}
+#fCal{margin:0 16px 10px;height:44px;border:0;border-radius:8px;background:var(--placa2);padding:0 12px}#eCal{color:var(--marca)}
+#dCal .bot{display:flex;justify-content:flex-end;gap:8px;padding:4px 16px 16px}
+</style>
+<dialog id="dCal" aria-labelledby="tCal"><form id="foCal" novalidate><div class="top"><h2 id="tCal">Calibrar la imagen</h2></div>
+<p>La escala solo vale para lo que estaba a la misma altura que la referencia. Si la imagen reúne varias proyecciones, cada una puede tener su propia escala: calibra la que vayas a medir.</p>
+<label for="fCal">Medida real de la línea, en milímetros</label><input id="fCal" type="text" inputmode="decimal" autocomplete="off" aria-describedby="eCal"><p id="eCal" role="alert" hidden>Escribe un número mayor que 0 y de hasta 2000.</p>
+<div class="bot"><button type="button" id="bCal" class="sec">Cancelar</button><button class="pri">Aplicar</button></div></form></dialog>
 <script src="dicom.js"></script><script src="maniqui.js"></script><script src="cadera.js"></script><script src="piezas.js"></script><script src="tresd.js"></script><script src="app.js"></script>
 </body></html>
