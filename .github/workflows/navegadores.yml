@@ -26,8 +26,13 @@ jobs:
       - run: /tmp/v/bin/python pruebas/navegador.py ${{ matrix.nav }}
         env:
           URL_PUBLICADA: https://eusebiomontero.github.io/Visor_dicom/
+          TAC_REAL: 1
       - if: always() && matrix.nav == 'safari'
         run: /tmp/v/bin/python pruebas/diag.py
+      - if: always() && matrix.so == 'macos-26' && matrix.nav == 'safari'
+        run: python3 pruebas/foto.py a.jpg
+      - if: always() && matrix.so == 'macos-26' && matrix.nav == 'safari'
+        run: python3 pruebas/foto.py p.jpg
       - if: always()
         uses: actions/upload-artifact@v4
         with:

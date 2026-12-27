@@ -1,34 +1,45 @@
-import base64, os, subprocess, sys, time, json, runpy, pathlib, threading, http.server, functools
-from selenium import webdriver
+import base64, os, shutil, subprocess, sys, time, json, pathlib, threading, http.server, functools
 from selenium.webdriver.common.by import By
 src=pathlib.Path('pruebas/navegador.py').read_text().split("SALIDA.mkdir")[0]
 sys.argv=['x','safari']; g={'__name__':'x','__file__':str(pathlib.Path('pruebas/navegador.py').resolve())}; exec(compile(src,'n','exec'),g)
-srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(g['Servidor'],directory=str(g['RAIZ']))); threading.Thread(target=srv.serve_forever,daemon=True).start()
-d=g['arrancar'](); g['d']=d; out=[]
+informes=[]
+JS=b"""<script>setInterval(()=>{const b=document.getElementById('bAbrir');if(!b||!window.visor)return;const r=b.getBoundingClientRect();
+fetch('/informe',{method:'POST',body:JSON.stringify({x:screenX+r.x+r.width/2,y:screenY+outerHeight-innerHeight+r.y+r.height/2,dim:[screenX,screenY,outerWidth,outerHeight,innerWidth,innerHeight],foco:document.hasFocus(),listo:document.getElementById('carga').hidden&&visor.series.length,series:visor.series.map(s=>s.desc+' '+s.cortes.length),pinta:!!(visor.S&&visor.S.actual),aviso:document.getElementById('aviso').textContent,errores})})},700)</script>"""
+class H(g['Servidor']):
+    def do_POST(self):
+        informes.append(json.loads(self.rfile.read(int(self.headers['Content-Length'])))); self.send_response(204); self.end_headers()
+    def do_GET(self):
+        if self.path=='/panel':
+            b=(g['RAIZ']/'index.html').read_bytes().replace(b'<meta charset="utf-8">',b'<meta charset="utf-8">'+g['ESPIA']+JS,1); self.send_response(200); self.send_header('Content-Type','text/html; charset=utf-8'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b)
+        else: super().do_GET()
+srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(H,directory=str(g['RAIZ']))); threading.Thread(target=srv.serve_forever,daemon=True).start()
+U=f'http://127.0.0.1:{srv.server_port}/'; out=[]
 def P(n,f):
     try: r=f()
     except Exception as e: r='EXC '+str(e)[:300]
-    out.append(n+': '+(r if isinstance(r,str) else json.dumps(r))); print(out[-1],flush=True)
-fotos=[]
-def foto(n):
-    try:
-        pathlib.Path(n+'.png').write_bytes(d.get_screenshot_as_png()); subprocess.run(['sips','-s','format','jpeg','-s','formatOptions','45','--resampleWidth','700',n+'.png','--out',n+'.jpg'],capture_output=True); fotos.append(n)
-    except Exception as e: out.append('foto '+str(e)[:200])
-js=d.execute_script
-d.get(f'http://127.0.0.1:{srv.server_port}/')
-P('espera',lambda:g['esperar']('window.visor&&visor.mpr&&visor.series.length===3',60)); time.sleep(3); foto('a')
-P('ventana',lambda:js('return [document.visibilityState,document.hasFocus(),innerWidth,innerHeight,devicePixelRatio,errores]'))
-P('canvas',lambda:js("return [...document.querySelectorAll('canvas')].map(c=>{const r=c.getBoundingClientRect();let e='';try{const t=document.createElement('canvas');t.width=200;t.height=150;const x=t.getContext('2d');x.drawImage(c,0,0,200,150);e='dibuja ';const p=x.getImageData(0,0,200,150).data;let n=0;for(let i=0;i<p.length;i+=4)if(p[i]+p[i+1]+p[i+2]>60)n++;e+=n}catch(q){e+=q.name+' '+q.message}return [c.id||c.className||c.getAttribute('aria-label'),c.width,c.height,Math.round(r.width),Math.round(r.height),e]})"))
-P('huella cv',lambda:js(g['HUELLA'],'canvas.gl'))
-P('huella elemento',lambda:js(g['HUELLA'],js('return visor.mpr.p[0].cv')))
-d.find_element(By.ID,'q-sal').click(); time.sleep(1); foto('b')
-P('huella cv 2d',lambda:js(g['HUELLA'],'#cv'))
-js("window.reg=[];for(const t of ['input','change'])document.addEventListener(t,e=>{if(e.target.type==='file'){const f=[...e.target.files];reg.push(t+' '+f.map(x=>x.name+':'+x.size));f.forEach(x=>x.arrayBuffer().then(b=>reg.push('leido '+b.byteLength),q=>reg.push('ERR '+q.name+' '+q.message)))}},true)")
-M=g['MUESTRAS']
-for n,r in (('uno',[M/'CT_small.dcm']),('dos',[M/'CT_small.dcm',M/'MR_small.dcm'])):
-    P('abrir '+n,lambda:g['abrir_por_entrada'](r)); time.sleep(3); P('registro',lambda:js('const r=reg;reg=[];return [r,errores,visor.series.length,document.getElementById("aviso").textContent,document.getElementById("fArch").files.length]'))
-foto('c')
-d.quit(); esc=lambda s:s.replace('%','%25').replace('\n','%0A')
-print('::notice title=diag::'+esc('\n'.join(out)))
-for n in fotos:
-    b=base64.b64encode(pathlib.Path(n+'.jpg').read_bytes()).decode(); print(n,len(b)); print(f'::notice title=foto {n}::{b}')
+    out.append(n+': '+(r if isinstance(r,str) else json.dumps(r,ensure_ascii=False))); print(out[-1],flush=True)
+d=g['arrancar'](); g['d']=d; js=d.execute_script
+d.get(U); P('espera',lambda:g['esperar']('window.visor&&visor.mpr&&visor.series.length===3',60)); time.sleep(3)
+pathlib.Path('a.png').write_bytes(d.get_screenshot_as_png()); subprocess.run(['sips','-s','format','jpeg','-s','formatOptions','40','--resampleWidth','720','a.png','--out','a.jpg'],capture_output=True)
+# una entrada de archivo ajena al visor, con el archivo en varios sitios
+casa=pathlib.Path.home(); sitios=[g['MUESTRAS']/'CT_small.dcm']
+for c in ('Downloads','Documents',''):
+    q=casa/c/'CT_prueba.dcm'; shutil.copy(sitios[0],q); sitios.append(q)
+for s in sitios:
+    js("const o=document.getElementById('ajena');o&&o.remove();const i=document.createElement('input');i.type='file';i.id='ajena';i.style='position:fixed;z-index:9;top:0;left:0';document.body.append(i);window.reg=[];i.onchange=()=>{for(const f of i.files)f.arrayBuffer().then(b=>reg.push('leido '+b.byteLength),q=>reg.push('ERR '+q.name))}")
+    P('ajena '+str(s.parent),lambda:d.find_element(By.ID,'ajena').send_keys(str(s))); time.sleep(1.5); P(' ->',lambda:js('return reg'))
+d.quit(); time.sleep(2)
+# Safari sin WebDriver, con ratón y teclado del sistema y el panel de abrir de macOS
+def osa(t,l='AppleScript'):
+    r=subprocess.run(['osascript','-l',l,'-e',t],capture_output=True,text=True,timeout=40); return (r.stdout+r.stderr).strip()
+def clic(x,y): return osa(f"ObjC.import('CoreGraphics');const p={{x:{x},y:{y}}};for(const t of [5,1,2]){{$.CGEventPost(0,$.CGEventCreateMouseEvent(null,t,p,0));delay(.15)}}",'JavaScript')
+P('abrir safari',lambda:subprocess.run(['open','-a','Safari',U+'panel'],capture_output=True,text=True).stderr)
+t=time.time()
+while time.time()-t<50 and not (informes and informes[-1]['listo']==3): time.sleep(.5)
+P('informe',lambda:informes[-1] if informes else 'ninguno'); P('activar',lambda:osa('tell application "Safari" to activate')); time.sleep(1)
+if informes:
+    P('clic',lambda:clic(informes[-1]['x'],informes[-1]['y'])); time.sleep(2); subprocess.run(['screencapture','-x','p.png'])
+    P('hojas',lambda:osa('tell application "System Events" to tell process "Safari" to get {name of windows, count of sheets of window 1}'))
+    P('teclas',lambda:osa(f'tell application "System Events"\nkeystroke "g" using {{command down, shift down}}\ndelay 1.5\nkeystroke "{casa}/Downloads/CT_prueba.dcm"\ndelay 1.5\nkey code 36\ndelay 1.5\nkey code 36\nend tell')); time.sleep(5); P('final',lambda:informes[-1])
+    if (sys.argv or 1): subprocess.run(['sips','-s','format','jpeg','-s','formatOptions','35','--resampleWidth','700','p.png','--out','p.jpg'],capture_output=True)
+print('::notice title=diag::'+'\n'.join(out).replace('%','%25').replace('\n','%0A'))

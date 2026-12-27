@@ -6,7 +6,7 @@
 Los DICOM de prueba son los que trae pydicom: no se guarda ninguno en el repositorio.
 Deja las capturas y resultado.json en la carpeta «resultado-<navegador>».
 """
-import functools, http.server, json, os, pathlib, sys, threading, time, traceback, zipfile
+import concurrent.futures, functools, http.server, json, os, pathlib, re, sys, threading, time, traceback, urllib.request, zipfile
 
 import pydicom.data
 from selenium import webdriver
@@ -26,6 +26,9 @@ FORMATOS = {
     'JPEG sin pérdida': 'SC_rgb_jpeg_gdcm.dcm', 'JPEG-LS': 'MR_small_jpeg_ls_lossless.dcm', 'JPEG 2000 sin pérdida': 'MR_small_jp2klossless.dcm',
     'JPEG 2000': 'JPEG2000.dcm', 'paleta de color': 'examples_palette.dcm', 'color RGB': 'examples_rgb_color.dcm', 'color YBR': 'examples_ybr_color.dcm',
 }
+# TAC reales de la colección CMB-MML (Imaging Data Commons, CC BY 4.0). Se descargan solo con TAC_REAL=1
+CUBO = 'https://idc-open-data.s3.amazonaws.com/'
+TAC = {'pelvis con clavo': ('3812b1fb-1159-4d10-9803-68a02777e775/', 159), 'cadera izquierda': ('7940a7e6-1130-40f2-a143-0a06a34099e0/', 252)}
 # Estas cinco guardan la misma resonancia, sin pérdida: los píxeles tienen que coincidir
 IGUALES = ['sin comprimir (implícita)', 'big endian', 'RLE', 'JPEG-LS', 'JPEG 2000 sin pérdida']
 
@@ -43,6 +46,8 @@ class Servidor(http.server.SimpleHTTPRequestHandler):
             datos, tipo = (RAIZ / 'index.html').read_bytes().replace(b'<meta charset="utf-8">', b'<meta charset="utf-8">' + ESPIA, 1), 'text/html; charset=utf-8'
         elif ruta.startswith('/muestras/'):
             datos, tipo = (MUESTRAS / os.path.basename(ruta)).read_bytes(), 'application/octet-stream'
+        elif ruta == '/tac.zip':
+            datos, tipo = (SALIDA / 'tac.zip').read_bytes(), 'application/zip'
         else:
             return super().do_GET()
         self.send_response(200); self.send_header('Content-Type', tipo); self.send_header('Content-Length', str(len(datos))); self.end_headers(); self.wfile.write(datos)
@@ -101,7 +106,7 @@ def esperar(cond, seg=60, que=''):
 
 
 # Huella de lo que se ve en un canvas; en el 3D el contexto conserva el búfer, así que se puede copiar
-HUELLA = """const c=typeof arguments[0]==='string'?document.querySelector(arguments[0]):arguments[0],t=document.createElement('canvas');t.width=200;t.height=150;const x=t.getContext('2d');x.drawImage(c,0,0,200,150);
+HUELLA = """const c=typeof arguments[0]==='string'?document.querySelector(arguments[0]):arguments[0],t=document.createElement('canvas');t.width=200;t.height=150;const x=t.getContext('2d',{willReadFrequently:true});x.drawImage(c,0,0,200,150);
 const p=x.getImageData(0,0,200,150).data;let h=0,n=0;for(let i=0;i<p.length;i+=4){const v=p[i]+p[i+1]+p[i+2];if(v>60)n++;h=(h*31+v)|0}return [h,Math.round(n/300)]"""
 
 
@@ -268,6 +273,19 @@ try:
         ajs("""const f=new File([await (await fetch('/muestras/CT_small.dcm')).blob()],'CT_small.dcm'),t=new DataTransfer();t.items.add(f);visor.series[0].marca=1;
           const e=n=>document.body.dispatchEvent(new DragEvent(n,{dataTransfer:t,bubbles:true,cancelable:true}));e('dragenter');e('dragover');e('drop')""")
         esperar('!visor.series[0].marca&&visor.S.actual', 20)
+
+    for nombre, (pref, cortes) in TAC.items() if os.environ.get('TAC_REAL') else ():
+        @prueba('TAC real: ' + nombre)
+        def _():
+            claves = re.findall(r'<Key>([^<]+)</Key>', urllib.request.urlopen(f'{CUBO}?list-type=2&prefix={pref}').read().decode()); assert len(claves) == cortes, f'{len(claves)} archivos'
+            with concurrent.futures.ThreadPoolExecutor(16) as ex: datos = list(ex.map(lambda k: urllib.request.urlopen(CUBO + k).read(), claves))
+            with zipfile.ZipFile(SALIDA / 'tac.zip', 'w', zipfile.ZIP_DEFLATED, compresslevel=1) as f:
+                for k, b in zip(claves, datos): f.writestr(k, b)
+            ajs("visor.series[0].marca=1;await visor.abrir([new File([await (await fetch('/tac.zip')).blob()],'tac.zip')])"); (SALIDA / 'tac.zip').unlink()
+            esperar('!visor.series[0].marca&&visor.S.actual', 30); n = js('return visor.S.cortes.length'); assert n == cortes, f'{n} cortes'; assert huella('#cv')[1] > 3
+            pulsar('#h-mpr'); esperar('visor.mpr&&document.getElementById("carga").hidden', 90); assert js('return visor.mpr.p.length') == 4, 'sin vista 3D'; assert huella('canvas.gl')[1] > 3, 'el 3D está vacío'
+            cambia('canvas.gl', lambda: raton(P3(), (-60, 40), (60, 70)), 'girar')
+            return js("const v=visor.S.vol;let h=0;for(let i=0;i<v.d.length;i++)h=(h*31+v.d[i])|0;return v.n.join(' × ')+', huella '+h")
 
     if os.environ.get('URL_PUBLICADA'):
         @prueba('Página publicada')
